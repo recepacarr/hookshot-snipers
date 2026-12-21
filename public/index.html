@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hookshot Snipers</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="hud" class="hidden">
+  <div id="top"><span id="timer">5:00</span><span id="myscore">0 / 20</span><span id="leader"></span></div>
+  <div id="feed"></div>
+  <div id="cross"><div class="dot"></div></div>
+  <div id="hitm">✕</div>
+  <div id="scope"><div class="ring"></div><div class="h"></div><div class="v"></div></div>
+  <div id="dmg"></div>
+  <div id="bottom">
+    <div id="hpbox"><div id="hpbar"></div><span id="hptxt">100</span></div>
+    <div id="abil"><div id="ab-g" class="ab">E<br><small>KANCA</small></div><div id="ab-k" class="ab">F<br><small>TEKME</small></div></div>
+    <div id="ammo"><span id="weap">KESKİN NİŞANCI</span><b id="ammotxt">5 / ∞</b></div>
+  </div>
+  <div id="center"></div>
+  <div id="board" class="hidden"></div>
+</div>
+
+<div id="menu" class="screen">
+  <h1>HOOKSHOT<span>SNIPERS</span></h1>
+  <p class="sub">Kancayla uç · Tekmele · Tek atış</p>
+  <input id="name" maxlength="16" placeholder="Oyuncu adı">
+  <div class="btns">
+    <button id="btn-online" class="big">🌐 ONLINE OYNA</button>
+    <button id="btn-bots" class="big alt">🤖 BOTLARLA OYNA</button>
+  </div>
+  <div class="btns">
+    <button id="btn-shop">🛒 Mağaza</button>
+    <button id="btn-settings">⚙️ Ayarlar</button>
+    <button id="btn-help">❓ Kontroller</button>
+  </div>
+  <div class="coins">🪙 <b id="coins">0</b></div>
+  <div id="netstat"></div>
+</div>
+
+<div id="shop" class="screen hidden">
+  <h2>MAĞAZA <span class="coins">🪙 <b id="coins2">0</b></span></h2>
+  <div id="skins"></div>
+  <button class="back">Geri</button>
+</div>
+
+<div id="settings" class="screen hidden">
+  <h2>AYARLAR</h2>
+  <label>Fare hassasiyeti <input id="s-sens" type="range" min="0.2" max="3" step="0.05"><b id="s-sens-v"></b></label>
+  <label>Bot sayısı <input id="s-bots" type="range" min="1" max="11" step="1"><b id="s-bots-v"></b></label>
+  <label>Bot zorluğu <select id="s-diff"><option value="0.6">Kolay</option><option value="1">Normal</option><option value="1.4">Zor</option></select></label>
+  <label>Ses <input id="s-vol" type="range" min="0" max="1" step="0.05"><b id="s-vol-v"></b></label>
+  <label>Görüş alanı (FOV) <input id="s-fov" type="range" min="65" max="105" step="1"><b id="s-fov-v"></b></label>
+  <button class="back">Geri</button>
+</div>
+
+<div id="help" class="screen hidden">
+  <h2>KONTROLLER</h2>
+  <table>
+    <tr><td>WASD</td><td>Hareket</td></tr>
+    <tr><td>Boşluk</td><td>Zıpla (havada bir kez daha)</td></tr>
+    <tr><td>Sol tık</td><td>Ateş / bıçak</td></tr>
+    <tr><td>Sağ tık (basılı)</td><td>Dürbün</td></tr>
+    <tr><td>E (basılı)</td><td>Kanca at – duvara ya da düşmana</td></tr>
+    <tr><td>F</td><td>Uçan tekme (düşmanı boşluğa it!)</td></tr>
+    <tr><td>1 / 2 / Q / Tekerlek</td><td>Silah değiştir</td></tr>
+    <tr><td>R</td><td>Şarjör değiştir</td></tr>
+    <tr><td>Tab</td><td>Skor tablosu</td></tr>
+    <tr><td>Esc</td><td>Duraklat</td></tr>
+  </table>
+  <p class="sub">Boşluğa düşen ölür. Son 6 saniyede sana vuran kişi skoru alır.</p>
+  <button class="back">Geri</button>
+</div>
+
+<div id="pause" class="screen hidden">
+  <h2>DURAKLATILDI</h2>
+  <div class="btns"><button id="btn-resume" class="big">Devam et</button><button id="btn-quit" class="big alt">Ana menü</button></div>
+</div>
+
+<div id="end" class="screen hidden">
+  <h2 id="end-title">MAÇ BİTTİ</h2>
+  <div id="end-board"></div>
+  <p id="end-coins" class="sub"></p>
+  <div class="btns"><button id="btn-again" class="big">Tekrar oyna</button><button id="btn-menu2" class="big alt">Ana menü</button></div>
+</div>
+
+<script src="/vendor/colyseus/colyseus.js"></script>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>

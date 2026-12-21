@@ -1,0 +1,76 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1420; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff; user-select: none; }
+canvas { display: block; }
+.hidden { display: none !important; }
+
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: radial-gradient(ellipse at center, rgba(20,40,70,.82), rgba(5,10,20,.95)); z-index: 20; }
+h1 { font-size: 64px; margin: 0; letter-spacing: 4px; font-weight: 900; text-shadow: 0 6px 0 #c2410c, 0 10px 30px #000; color: #fde047; text-align: center; line-height: .95; }
+h1 span { display: block; font-size: 44px; color: #fff; text-shadow: 0 5px 0 #1d4ed8, 0 10px 30px #000; }
+h2 { margin: 0 0 6px; font-size: 34px; letter-spacing: 2px; display: flex; gap: 20px; align-items: center; }
+.sub { opacity: .75; margin: 0; }
+.btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+button { font: inherit; font-weight: 700; padding: 10px 18px; border-radius: 10px; border: 0; cursor: pointer; background: #334155; color: #fff;
+  box-shadow: 0 4px 0 #0f172a; transition: transform .08s; }
+button:hover { transform: translateY(-2px); filter: brightness(1.15); }
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 #0f172a; }
+button.big { font-size: 20px; padding: 14px 28px; background: #f97316; box-shadow: 0 5px 0 #9a3412; }
+button.big.alt { background: #2563eb; box-shadow: 0 5px 0 #1e3a8a; }
+button:disabled { opacity: .5; cursor: default; }
+input#name { font: inherit; font-size: 18px; padding: 10px 14px; border-radius: 10px; border: 2px solid #475569; background: #0f172a; color: #fff; width: 260px; text-align: center; }
+.coins { font-size: 20px; color: #fde047; }
+#netstat { min-height: 20px; color: #fca5a5; }
+
+#skins { display: grid; grid-template-columns: repeat(4, 170px); gap: 12px; }
+.skin { background: #1e293b; border-radius: 12px; padding: 12px; text-align: center; border: 2px solid transparent; }
+.skin.eq { border-color: #fde047; }
+.skin .sw { height: 54px; border-radius: 8px; margin-bottom: 8px; display: flex; }
+.skin .sw i { flex: 1; }
+.skin button { width: 100%; margin-top: 8px; padding: 6px; }
+
+#settings label { display: flex; gap: 12px; align-items: center; width: 460px; justify-content: space-between; }
+#settings b { width: 40px; text-align: right; }
+select { font: inherit; padding: 4px 8px; border-radius: 6px; }
+#help table { border-collapse: collapse; }
+#help td { padding: 5px 16px; border-bottom: 1px solid #334155; }
+#help td:first-child { color: #fde047; font-weight: 700; text-align: right; }
+
+/* HUD */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; background: rgba(0,0,0,.45);
+  padding: 6px 18px; border-radius: 10px; font-weight: 800; font-size: 18px; }
+#timer { color: #fde047; }
+#feed { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+#feed div { background: rgba(0,0,0,.5); padding: 4px 10px; border-radius: 6px; font-size: 14px; animation: fade 6s forwards; }
+#feed .me { background: rgba(249,115,22,.65); }
+@keyframes fade { 0%,80% { opacity: 1; } 100% { opacity: 0; } }
+#cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+#cross .dot { width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #000; }
+#cross.knife .dot { width: 14px; height: 14px; background: transparent; border: 2px solid #fff; }
+#hitm { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); font-size: 34px; font-weight: 900; opacity: 0; color: #fff; text-shadow: 0 0 4px #000; }
+#hitm.head { color: #ef4444; }
+#scope { position: absolute; inset: 0; display: none; }
+#scope.on { display: block; }
+#scope .ring { position: absolute; left: 50%; top: 50%; width: 92vh; height: 92vh; transform: translate(-50%,-50%); border-radius: 50%;
+  box-shadow: 0 0 0 200vmax #000, inset 0 0 60px 20px rgba(0,0,0,.85); border: 3px solid #111; }
+#scope .h { position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: #000; }
+#scope .v { position: absolute; top: 0; bottom: 0; left: 50%; width: 1.5px; background: #000; }
+#dmg { position: absolute; inset: 0; box-shadow: inset 0 0 160px 40px rgba(220,20,20,.9); opacity: 0; transition: opacity .25s; }
+#bottom { position: absolute; bottom: 18px; left: 18px; right: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
+#hpbox { position: relative; width: 280px; height: 26px; background: rgba(0,0,0,.55); border-radius: 8px; overflow: hidden; border: 2px solid rgba(255,255,255,.25); }
+#hpbar { position: absolute; inset: 0; width: 100%; background: linear-gradient(90deg,#22c55e,#86efac); transition: width .15s; }
+#hptxt { position: absolute; inset: 0; text-align: center; font-weight: 800; line-height: 22px; text-shadow: 0 1px 2px #000; }
+#abil { display: flex; gap: 10px; }
+.ab { width: 62px; height: 62px; border-radius: 12px; background: rgba(0,0,0,.55); border: 2px solid #22d3ee; text-align: center; font-weight: 900; font-size: 20px; padding-top: 8px; line-height: 1.05; }
+.ab small { font-size: 10px; opacity: .8; }
+.ab.cd { border-color: #475569; opacity: .55; }
+#ammo { text-align: right; background: rgba(0,0,0,.45); padding: 8px 14px; border-radius: 10px; }
+#weap { display: block; font-size: 12px; opacity: .8; letter-spacing: 1px; }
+#ammotxt { font-size: 30px; }
+#center { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 900; text-align: center; text-shadow: 0 3px 8px #000; }
+#center small { display: block; font-size: 18px; opacity: .85; }
+#board, #end-board { background: rgba(10,15,25,.88); border-radius: 12px; padding: 12px 18px; min-width: 420px; }
+#board { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+.brow { display: grid; grid-template-columns: 30px 1fr 60px 60px; gap: 8px; padding: 4px 0; border-bottom: 1px solid #1e293b; }
+.brow.head { font-weight: 800; color: #94a3b8; font-size: 13px; }
+.brow.me { color: #fde047; font-weight: 700; }
