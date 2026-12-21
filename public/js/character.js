@@ -19,6 +19,7 @@ const norm = (s) => (s || '').toLowerCase().replace(/[^a-z]/g, '');
 
 let template = null;      // rigged, scaled model (Group)
 export let fpArms = null; // { right: Object3D, left: Object3D } first-person forearm+hand templates
+export const charColors = { sleeve: 0x1f232b, skin: 0xd8d8d8, torso: 0x1f232b };
 
 export async function loadCharacter(url) {
   const gltf = await new GLTFLoader().loadAsync(url);
@@ -105,6 +106,8 @@ export async function loadCharacter(url) {
     return g;
   };
   fpArms = { right: armClone('R'), left: armClone('L'), scale: s };
+  const col = (k, d) => { const m = parts[k] && parts[k][0] && parts[k][0].material; return m && m.color ? m.color.getHex() : d; };
+  charColors.sleeve = col('lArmR', 0x1f232b); charColors.skin = col('handR', 0xd8d8d8); charColors.torso = col('torso', 0x1f232b);
   return model;
 }
 

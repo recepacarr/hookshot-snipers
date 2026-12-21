@@ -4,18 +4,18 @@ Tarayıcıda oynanan, online çok oyunculu kanca + keskin nişancı arena oyunu.
 Three.js (istemci) + Colyseus 0.18 (sunucu).
 
 ## Özellikler
-- **Şehir haritası**: gökdelenler, çatılar, sokaklar, park, meydan ve çeşme, deniz kıyısı (tüm oyuncularda aynı, seed'li üretim)
-- **İki detaylı keskin nişancı tüfeği**
-  - **BUZKIRAN** (buz): 5'lik şarjör, gövde 90 / kafa 150 hasar, buz kristalleri, kar efekti
-  - **MAGMA** (lav): 7'lik şarjör, daha hızlı atış, parlayan lav çatlakları, kıvılcım/duman
-  - Animasyonlu sürgü (bolt), şarjör değişimi, kovan atma, inceleme animasyonu, dürbün
-- **Bıçak** (3): yakın dövüş
-- **Kanca eldiveni (E)**: parlayan ışın halat; duvara, çatıya ya da düşmana takılıp uç
-- **Uçan tekme (F)**, **kayma (C/Ctrl)**, çift zıplama
-- **Karakter**: rig'lenmiş GLB karakter (eklem hiyerarşisi + prosedürel koşma/zıplama/kayma/nişan animasyonları), birinci şahısta kendi kolları
+- **Büyük, kapalı şehir haritası** (7×7 blok): gökdelenler, çatılar, sokaklar, meydan. Şehrin kenarı kesintisiz yüksek binalarla çevrili, dışarıda uzanan bir skyline var; şehirden çıkılamaz, düşerek ölüm yok.
+- **5 keskin nişancı tüfeği** (animasyonlu sürgü, şarjör değişimi, kovan atma, inceleme, dürbün, tema efektleri)
+  - BUZKIRAN ❄️ ve MAGMA 🔥 (ücretsiz), VOLTAJ ⚡ (400), ZEHİR ☣️ (650), GALAKSİ 🌌 (1000)
+- **5 bıçak**: TAKTİK (ücretsiz), NEON KARAMBİT (200), BUZ HANÇERİ (350), LAV SATIRI (500), GECE KILICI (750)
+- **Bilek kanca atıcısı**: uçan kanca başı, dalgalanan ışın halat, çapa halkası, güçlü çekiş, çatı kenarına tırmanma desteği
+  - Ekrandaki kanca göstergesi kancanın nereye gideceğini gösterir; nişangah boşa bakıyorsa en yakın uygun yüzey otomatik seçilir
+- **Nişan yardımı**: isabet kutuları geniş, düşmanın üstündeyken fare yavaşlar, nişangah kırmızıya döner
+- **Vuruş efektleri**: animasyonlu vuruş işareti, uçan hasar sayıları, düşman parlaması, leş afişi ve seri (ÇİFT / ÜÇLÜ LEŞ…), patlama parçacıkları
+- **Oyunun kendi müziği** (WebAudio ile anlık üretilir; menü ve maç parçaları, ayarlardan ses seviyesi)
 - **Online FFA** (Colyseus): oda başına 12 oyuncu, 20 leş ya da 5 dakika; isabetler sunucuda doğrulanır
-- **Botlarla antrenman** modu (çevrimdışı, zorluk ayarlı)
-- Coin kazan, mağazadan kanca ışını rengi al (tarayıcıda kaydedilir)
+- **Botlarla antrenman** modu
+- Coin kazan (leş 10, kafadan 15), mağazadan silah, bıçak ve kanca ışını rengi al (tarayıcıda kaydedilir)
 
 ## Yerelde çalıştırma
 ```bash
@@ -25,24 +25,20 @@ npm start
 ```
 
 ## Render'a deploy
-1. Bu repoyu GitHub'a yükle.
-2. Render → **New → Blueprint** → bu repoyu seç (`render.yaml` otomatik okunur).
-   Ya da **New → Web Service**: Build `npm install`, Start `npm start`.
-3. Deploy bitince verilen `https://...onrender.com` adresini aç; online oda aynı adresten çalışır.
-
-> Render'ın ücretsiz planında sunucu 15 dakika boşta kalınca uyur; ilk açılış ~30-60 sn sürebilir.
+`render.yaml` Blueprint ile; `main` dalına her push otomatik deploy edilir.
 
 ## Kontroller
 | Tuş | İşlev |
 |---|---|
-| WASD / Boşluk | Hareket / zıpla (havada bir kez daha) |
+| WASD | Hareket |
+| Boşluk (yerde) | Zıpla |
+| Boşluk (havada) | Kanca at (yerden çift Boşluk = zıpla + kanca) · kancadayken: bırak + sıçra |
+| E | Kanca at / bırak |
 | Sol tık / Sağ tık | Ateş-bıçak / dürbün |
-| E (basılı) | Kanca |
-| F | Uçan tekme |
-| C / Ctrl | Kayma |
+| V | Kayma |
+| F | Silahı incele |
 | 1, 2, 3, Q, tekerlek | Silah değiştir |
 | R | Şarjör |
-| V | Silahı incele |
 | Tab | Skor tablosu |
 
 ## Krediler

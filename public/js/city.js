@@ -81,7 +81,8 @@ function mats() {
   T.trunk = new THREE.MeshStandardMaterial({ color: 0x7a5233, roughness: 0.9 });
   T.red = new THREE.MeshStandardMaterial({ color: 0xc8312a, roughness: 0.5 });
   T.lamp = new THREE.MeshBasicMaterial({ color: 0xfff4c4 });
-  T.water = new THREE.MeshStandardMaterial({ color: 0x2c86c9, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.92 });
+  T.outerGround = new THREE.MeshStandardMaterial({ roughness: 0.95, map: tex(256, 256, (g) => { g.fillStyle = '#55585d'; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, 0.15, 5000); }) });
+  T.outerGround.map.repeat.set(120, 120);
   T.fountainWater = new THREE.MeshStandardMaterial({ color: 0x6cc7ff, roughness: 0.1, emissive: 0x0b3b5c });
   T.carGlass = new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.1, metalness: 0.6 });
   T.tire = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.9 });
@@ -129,7 +130,7 @@ function boxGeo(w, h, d, tile = 4, faces = null) {
 }
 
 // ------------------------------------------------------------------ city
-export const CITY = { N: 5, BLOCK: 36, PITCH: 50 };
+export const CITY = { N: 7, BLOCK: 36, PITCH: 50 };
 export function buildCity(scene) {
   const M = mats();
   const rnd = mulberry32(20261221);
@@ -142,16 +143,27 @@ export function buildCity(scene) {
     colliders.push(b); if (walk) walkables.push(b); return b;
   };
   const { N, BLOCK, PITCH } = CITY;
-  const half = (N - 1) / 2 * PITCH + BLOCK / 2 + 9;     // edge of the city ground
+  const half = (N - 1) / 2 * PITCH + BLOCK / 2 + 12;    // edge of the playable city (outer ring road)
 
-  // ground (asphalt) and water
+  // ground: playable asphalt + a wide visual ground under the surrounding city
   batch.add(M.asphalt, boxGeo(half * 2, 1, half * 2, 16), 0, -0.5, 0);
-  solid(0, -0.5, 0, half * 2, 1, half * 2, true);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), M.water);
-  water.rotation.x = -Math.PI / 2; water.position.y = -2.2; water.receiveShadow = true; scene.add(water);
-  // sea wall
-  for (const [x, z, w, d] of [[0, half + 0.5, half * 2 + 2, 1], [0, -half - 0.5, half * 2 + 2, 1], [half + 0.5, 0, 1, half * 2], [-half - 0.5, 0, 1, half * 2]]) {
-    batch.add(M.concrete, boxGeo(w, 1.2, d, 4), x, 0.1, z); solid(x, 0.1, z, w, 1.2, d);
+  solid(0, -0.5, 0, half * 2 + 80, 1, half * 2 + 80, true);
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), M.outerGround);
+  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; outer.receiveShadow = true; scene.add(outer);
+
+  // boundary: a continuous wall of tall buildings lining the outer ring road (hookable),
+  // the player is clamped inside, so it feels like the city just keeps going
+  const wallBuildings = [];
+  for (let side = 0; side < 4; side++) {
+    let s = -half - 26;
+    while (s < half + 26) {
+      const w = R(14, 26), h = Math.round(R(44, 110) / 4) * 4, d = R(18, 26);
+      const style = pick(['glass', 'navy', 'office', 'white', 'brick', 'beige']);
+      const c = s + w / 2, off = half + 1 + d / 2;
+      const [x, z, bw, bd] = side === 0 ? [c, off, w, d] : side === 1 ? [c, -off, w, d] : side === 2 ? [off, c, d, w] : [-off, c, d, w];
+      wallBuildings.push([x, z, bw, bd, h, style]);
+      s += w + R(0, 0.6);
+    }
   }
 
   // road markings
@@ -253,7 +265,7 @@ export function buildCity(scene) {
 
   for (let ix = 0; ix < N; ix++) for (let iz = 0; iz < N; iz++) {
     const bx = (ix - (N - 1) / 2) * PITCH, bz = (iz - (N - 1) / 2) * PITCH;
-    const centre = ix === 2 && iz === 2;
+    const centre = ix === (N - 1) / 2 && iz === (N - 1) / 2;
     const park = !centre && rnd() < 0.12;
     // sidewalk slab
     batch.add(M.sidewalk, boxGeo(BLOCK + 4, 0.25, BLOCK + 4, 2), bx, 0.125, bz);
@@ -308,13 +320,36 @@ export function buildCity(scene) {
       }
     }
   }
+  // outer ring road markings
+  const ring = half - 6;
+  for (let s = -ring; s < ring; s += 6) for (const sg of [-1, 1]) {
+    batch.add(M.yellow, new THREE.PlaneGeometry(0.25, 3).rotateX(-Math.PI / 2), sg * ring, 0.02, s);
+    batch.add(M.yellow, new THREE.PlaneGeometry(3, 0.25).rotateX(-Math.PI / 2), s, 0.021, sg * ring);
+  }
+  // boundary wall buildings (solid + hookable)
+  for (const [x, z, w, d, h, style] of wallBuildings) {
+    building(x, z, w, d, h, style);
+    batch.add(M.sidewalk, boxGeo(w + 2, 0.25, d + 2, 2), x, 0.125, z);
+  }
   batch.flush(scene);
 
-  // distant skyline across the water (decor only)
+  // the city keeps going outside the arena: a second ring of buildings + far skyline (decor only)
   const sky = new Batch();
-  for (let i = 0; i < 70; i++) {
-    const a = i / 70 * Math.PI * 2 + rnd() * 0.05, r = R(260, 340);
-    const w = R(12, 30), h = R(20, 110), style = pick(['glass', 'navy', 'office', 'white']);
+  for (let side = 0; side < 4; side++) {
+    let s = -half - 90;
+    while (s < half + 90) {
+      const w = R(16, 34), h = R(50, 170), d = R(18, 34), style = pick(['glass', 'navy', 'office', 'white', 'beige']);
+      const c = s + w / 2, off = half + 30 + R(0, 40) + d / 2;
+      if (side === 0) sky.add(M[style], boxGeo(w, h, d, 4, ['px', 'nx', 'pz', 'nz', 'py']), c, h / 2, off);
+      else if (side === 1) sky.add(M[style], boxGeo(w, h, d, 4, ['px', 'nx', 'pz', 'nz', 'py']), c, h / 2, -off);
+      else if (side === 2) sky.add(M[style], boxGeo(d, h, w, 4, ['px', 'nx', 'pz', 'nz', 'py']), off, h / 2, c);
+      else sky.add(M[style], boxGeo(d, h, w, 4, ['px', 'nx', 'pz', 'nz', 'py']), -off, h / 2, c);
+      s += w + R(2, 8);
+    }
+  }
+  for (let i = 0; i < 110; i++) {
+    const a = i / 110 * Math.PI * 2 + rnd() * 0.04, r = R(360, 520);
+    const w = R(16, 40), h = R(40, 220), style = pick(['glass', 'navy', 'office', 'white']);
     sky.add(M[style], boxGeo(w, h, w, 4, ['px', 'nx', 'pz', 'nz']), Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r, -a);
   }
   sky.flush(scene, { shadows: false });
@@ -326,7 +361,7 @@ export function buildCity(scene) {
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
   for (const [sx, sz] of corners) spawns.push(new V3(sx * PITCH * 0.5 + sx * 3, 0.05, sz * PITCH * 0.5));
   while (spawns.length < 8) spawns.push(streetPts[spawns.length]);
-  return { colliders, walkables, spawns, streetPts, bounds: half };
+  return { colliders, walkables, spawns, streetPts, bounds: half - 0.5 };
 }
 
 // ------------------------------------------------------------------ sky dome

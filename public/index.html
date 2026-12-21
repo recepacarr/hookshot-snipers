@@ -19,17 +19,21 @@
   <div id="chips"></div>
   <div id="coinbox">🪙 <b id="coins3">0</b></div>
   <div id="feed"></div>
-  <div id="cross"><div class="dot"></div><div class="hookbar"><i></i><i></i><i></i></div></div>
-  <div id="hitm">✕</div>
+  <div id="speedfx"></div>
+  <div id="hookmk"><i></i><b>0m</b></div>
+  <div id="cross"><i class="l cu"></i><i class="l cd2"></i><i class="l cl"></i><i class="l cr"></i><div class="dot"></div><div class="ring"></div></div>
+  <div id="hitm"><i></i><i></i><i></i><i></i></div>
+  <div id="hurtdir"><i></i></div>
+  <div id="dnums"></div>
+  <div id="killban"></div>
   <div id="scope"><div class="ring"></div><div class="h"></div><div class="v"></div><div class="mil"></div></div>
   <div id="dmg"></div>
   <div id="hpwrap"><div id="hpnum">100</div><div id="hpbox"><div id="hpbar"></div></div></div>
   <div id="ammo"><span id="ammotxt">5<small>/∞</small></span></div>
   <div id="hints">
-    <div id="h-grapple"><b>KANCA</b><kbd>E</kbd></div>
-    <div id="h-slide"><b>KAYMA</b><kbd>C</kbd></div>
-    <div id="h-kick"><b>TEKME</b><kbd>F</kbd></div>
-    <div><b>İNCELE</b><kbd>V</kbd></div>
+    <div id="h-grapple"><b>KANCA</b><kbd>SPACE</kbd></div>
+    <div id="h-slide"><b>KAYMA</b><kbd>V</kbd></div>
+    <div><b>İNCELE</b><kbd>F</kbd></div>
   </div>
   <div id="slots"></div>
   <div id="bottomhints"><div><b>SKOR</b><kbd>TAB</kbd></div></div>
@@ -57,7 +61,8 @@
 </div>
 
 <div id="shop" class="screen hidden">
-  <h2>KANCA IŞINI <span class="coins">🪙 <b id="coins2">0</b></span></h2>
+  <h2>MAĞAZA <span class="coins">🪙 <b id="coins2">0</b></span></h2>
+  <div class="tabs"><button class="tab on" data-tab="snipers">🎯 SNAYPER</button><button class="tab" data-tab="knives">🔪 BIÇAK</button><button class="tab" data-tab="beams">🪝 KANCA IŞINI</button></div>
   <div id="skins"></div>
   <button class="back">Geri</button>
 </div>
@@ -67,7 +72,8 @@
   <label>Fare hassasiyeti <input id="s-sens" type="range" min="0.2" max="3" step="0.05"><b id="s-sens-v"></b></label>
   <label>Bot sayısı <input id="s-bots" type="range" min="1" max="11" step="1"><b id="s-bots-v"></b></label>
   <label>Bot zorluğu <select id="s-diff"><option value="0.6">Kolay</option><option value="1">Normal</option><option value="1.4">Zor</option></select></label>
-  <label>Ses <input id="s-vol" type="range" min="0" max="1" step="0.05"><b id="s-vol-v"></b></label>
+  <label>Efekt sesi <input id="s-vol" type="range" min="0" max="1" step="0.05"><b id="s-vol-v"></b></label>
+  <label>Müzik <input id="s-music" type="range" min="0" max="1" step="0.05"><b id="s-music-v"></b></label>
   <label>Görüş alanı (FOV) <input id="s-fov" type="range" min="65" max="105" step="1"><b id="s-fov-v"></b></label>
   <button class="back">Geri</button>
 </div>
@@ -75,17 +81,19 @@
 <div id="help" class="screen hidden">
   <h2>KONTROLLER</h2>
   <table>
-    <tr><td>WASD / Boşluk</td><td>Hareket / zıpla (havada bir kez daha)</td></tr>
+    <tr><td>WASD</td><td>Hareket</td></tr>
+    <tr><td>Boşluk (yerde)</td><td>Zıpla</td></tr>
+    <tr><td>Boşluk (havada)</td><td>Kanca at – yerden çift Boşluk: zıpla + kanca. Kancadayken Boşluk: bırak + sıçra</td></tr>
+    <tr><td>E</td><td>Kanca at / bırak (alternatif)</td></tr>
     <tr><td>Sol tık</td><td>Ateş / bıçak</td></tr>
     <tr><td>Sağ tık (basılı)</td><td>Dürbün</td></tr>
-    <tr><td>E (basılı)</td><td>Kanca – duvara, çatıya ya da düşmana</td></tr>
-    <tr><td>C</td><td>Kayma (koşarken)</td></tr>
-    <tr><td>F</td><td>Uçan tekme</td></tr>
-    <tr><td>1 / 2 / 3</td><td>Buzkıran / Magma / Bıçak</td></tr>
-    <tr><td>R / V</td><td>Şarjör / silahı incele</td></tr>
+    <tr><td>V</td><td>Kayma (koşarken)</td></tr>
+    <tr><td>F</td><td>Silahı incele</td></tr>
+    <tr><td>1 / 2 / 3 · Q</td><td>Silah slotları · son silah</td></tr>
+    <tr><td>R</td><td>Şarjör</td></tr>
     <tr><td>Tab / Esc</td><td>Skor tablosu / duraklat</td></tr>
   </table>
-  <p class="sub">Denize düşen ölür. Son 6 saniyede sana vuran kişi leşi alır.</p>
+  <p class="sub">Kanca göstergesi kancanın nereye gideceğini gösterir; boş yere bakarsan en yakın yüzeyi otomatik seçer. Leş başı 🪙10, kafadan 🪙15 — mağazadan yeni snayper ve bıçak al.</p>
   <button class="back">Geri</button>
 </div>
 

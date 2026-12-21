@@ -12,12 +12,20 @@ const KILL_LIMIT = 20;
 const MATCH_TIME = 300;      // seconds
 const RESPAWN_TIME = 3;      // seconds
 const SPAWN_COUNT = 8;       // must match client spawn list
+// must match public/js/weapons.js (cd = minimum ms between hits, a little below the client cooldown)
 const WEAPONS = {
-  frost:  { cd: 1000, range: 500, body: 90, leg: 60 },
-  magma:  { cd: 650,  range: 500, body: 75, leg: 55 },
-  knife:  { cd: 280, range: 5, dmg: 60 },
-  kick:   { cd: 2500, range: 6, dmg: 45 },
+  frost:    { cd: 1000, range: 600, body: 90,  leg: 60, sniper: true },
+  magma:    { cd: 650,  range: 600, body: 75,  leg: 55, sniper: true },
+  volt:     { cd: 750,  range: 600, body: 85,  leg: 58, sniper: true },
+  toxic:    { cd: 560,  range: 600, body: 72,  leg: 52, sniper: true },
+  galaxy:   { cd: 1150, range: 600, body: 100, leg: 66, sniper: true },
+  knife:    { cd: 330, range: 5, dmg: 60 },
+  karambit: { cd: 250, range: 5, dmg: 55 },
+  crystal:  { cd: 360, range: 5, dmg: 65 },
+  cleaver:  { cd: 520, range: 5, dmg: 80 },
+  katana:   { cd: 400, range: 5.5, dmg: 70 },
 };
+const SNIPER_IDS = Object.keys(WEAPONS).filter(k => WEAPONS[k].sniper);
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -37,7 +45,7 @@ class ArenaRoom extends Room {
       if (!p || !p.alive || !m) return;
       p.x = num(m.x, p.x); p.y = num(m.y, p.y); p.z = num(m.z, p.z);
       p.yaw = num(m.yaw); p.pitch = num(m.pitch);
-      p.w = ['frost', 'magma', 'knife'].includes(m.w) ? m.w : 'frost';
+      p.w = WEAPONS[m.w] ? m.w : 'frost';
       p.g = Array.isArray(m.g) && m.g.length === 3 ? m.g.map(v => num(v)) : null;
       p.k = !!m.k;
       p.sc = !!m.sc;
@@ -46,7 +54,7 @@ class ArenaRoom extends Room {
 
     this.onMessage('shot', (client, m) => {
       if (!m || !Array.isArray(m.a) || !Array.isArray(m.b)) return;
-      this.broadcast('shot', { id: client.sessionId, w: m.w === 'magma' ? 'magma' : 'frost', a: m.a.map(v => num(v)), b: m.b.map(v => num(v)) }, { except: client });
+      this.broadcast('shot', { id: client.sessionId, w: SNIPER_IDS.includes(m.w) ? m.w : 'frost', a: m.a.map(v => num(v)), b: m.b.map(v => num(v)) }, { except: client });
     });
 
     this.onMessage('fx', (client, m) => {
@@ -103,21 +111,14 @@ class ArenaRoom extends Room {
     a.last[wName] = now;
 
     let dmg = w.dmg || 0, head = false;
-    if (wName === 'frost' || wName === 'magma') {
+    if (w.sniper) {
       head = m.part === 'head';
       dmg = head ? 150 : m.part === 'leg' ? w.leg : w.body;
-    }
-    if (wName === 'kick' && Array.isArray(m.v)) {
-      let [vx, vy, vz] = m.v.map(v => num(v));
-      const len = Math.hypot(vx, vy, vz) || 1;
-      const s = Math.min(1, 34 / len);
-      const c = this.clients.find(cl => cl.sessionId === t.id);
-      if (c) c.send('knock', { v: [vx * s, vy * s, vz * s] });
     }
     t.hp -= dmg;
     t.regen = 4;
     t.lastHitBy = a.id; t.lastHitTime = now;
-    client.send('hitok', { t: t.id, head, dmg });
+    client.send('hitok', { t: t.id, head, dmg: Math.min(dmg, Math.max(0, t.hp + dmg)) });
     if (t.hp <= 0) this.kill(t, a, wName, head);
   }
 
