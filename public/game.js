@@ -627,10 +627,9 @@ function fireSniper() {
   if (P.ammo <= 0) { startReload(); return; }
   P.ammo--; P.fireCd = W.cd; vm.inspectT = 1;
   const dir = camFwd();
-  const aimed = P.scoped || vm.ads > 0.6;
   // no random spread: the bullet always goes exactly where the crosshair points (scoped or not)
   const from = camera.position.clone();
-  const hit = shootRay(from, dir, 600, aimed ? 0.17 : 0.24);
+  const hit = shootRay(from, dir, 600, 0.22);   // same accuracy & assist scoped, hip, running or flying
   const end = hit ? hit.point.clone() : from.clone().addScaledVector(dir, 600);
   const muzzle = P.scoped ? camera.localToWorld(new V3(0, -0.12, -0.5)) : vmScreenToWorld(vmGun(P.weapon).userData.parts.muzzle, 0.9);
   tracer(muzzle, end, W.tracer); sfx(P.weapon, 1);
@@ -639,7 +638,7 @@ function fireSniper() {
     impact(hit.point, W.tracer, hit.normal);
     if (hit.ent) dealDamage(hit.ent, damageFor(P.weapon, hit.part), P, P.weapon, hit.part === 'head', hit.part, hit.point, dir);
   }
-  P.pitch = Math.min(1.55, P.pitch + (P.scoped ? 0.03 : 0.05));
+  P.pitch = Math.min(1.55, P.pitch + 0.035);
   vm.recoilV += 11; vm.flashT = 0.05; vm.shake = 0.6; vm.fovKick = P.scoped ? 1.5 : 4;
   P.rescope = P.scoped; P.scoped = false;
   if (P.ammo > 0) vm.boltT = 0.0001; else setTimeout(() => startReload(), 350);
@@ -1321,14 +1320,14 @@ function updateHud(dt) {
   $('scope').style.setProperty('--sc', wc);
   // crosshair: dynamic spread
   const hs = Math.hypot(P.vel.x, P.vel.z);
-  const gap = isKnife(P.weapon) ? 10 : (vm.ads > 0.6 ? 3 : 5 + Math.min(3, hs * 0.15)) + vm.recoil * 30;   // tight: there is no spread
+  const gap = isKnife(P.weapon) ? 10 : 5 + vm.recoil * 30;   // tight: there is no spread
   $('cross').style.setProperty('--g', gap.toFixed(1) + 'px');
   $('cross').style.display = P.scoped || !P.alive ? 'none' : 'block';
   // grapple target marker (shows exactly where the hook will land, including auto-aim)
   hookScanT -= dt;
   const gReady = P.grappleCd <= 0 && !P.grapple && P.alive;
   if (hookScanT <= 0) { hookScanT = 1 / 14; hookTarget = gReady && state === 'playing' ? findHookTarget() : null; aimOnEnemy = false;
-    if (P.alive && isSniper(P.weapon)) { const h = shootRay(camera.position, camFwd(), 600, P.scoped ? 0.12 : 0.2); aimOnEnemy = !!(h && h.ent); } }
+    if (P.alive && isSniper(P.weapon)) { const h = shootRay(camera.position, camFwd(), 600, 0.22); aimOnEnemy = !!(h && h.ent); } }
   const mk = $('hookmk');
   if (hookTarget && gReady) {
     const s = hookTarget.point.clone().project(camera);
