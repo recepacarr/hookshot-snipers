@@ -40,14 +40,37 @@ const beamFx = (i = save.beam) => (BEAMS[i] || BEAMS[0]).fx || 0;
 const loadout = () => [save.lo.a, save.lo.b, save.lo.k].filter(Boolean);
 
 // ---------------------------------------------------------------- audio
-let AC = null, NOISE = null, music = null, windGain = null, sfxBus = null;
+let AC = null, NOISE = null, music = null, windGain = null, sfxBus = null, sfxVerb = null;
+// kill voice lines (random one plays on every kill)
+const KILL_SAMPLES = ['/sfx/kill1.mp3', '/sfx/kill2.mp3'], killBufs = [];
+let lastKillSample = -1;
+function loadKillSamples() {
+  KILL_SAMPLES.forEach((url, i) => fetch(url).then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).then(buf => { killBufs[i] = buf; }).catch(() => {}));
+}
+function playKillSample() {
+  const ready = killBufs.map((b, i) => b ? i : -1).filter(i => i >= 0);
+  if (!AC || !ready.length) return false;
+  let i = ready[Math.floor(Math.random() * ready.length)];
+  if (ready.length > 1 && i === lastKillSample && Math.random() < 0.6) i = ready.find(j => j !== i);   // avoid repeats
+  lastKillSample = i;
+  const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = killBufs[i];
+  g.gain.value = save.vol * 1.1; s.connect(g).connect(sfxBus); s.start();
+  return true;
+}
 function initAudio() {
   if (!AC) {
     AC = new (window.AudioContext || window.webkitAudioContext)();
     NOISE = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
     const d = NOISE.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    sfxBus = AC.createGain(); sfxBus.connect(AC.destination);
+    // sfx bus -> glue compressor -> speakers, with a short "city" reverb send for shots
+    const comp = AC.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
+    sfxBus = AC.createGain(); sfxBus.connect(comp).connect(AC.destination);
+    const len = Math.floor(AC.sampleRate * 1.8), ir = AC.createBuffer(2, len, AC.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const x = ir.getChannelData(ch); for (let i = 0; i < len; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4) * (i < AC.sampleRate * 0.012 ? 0.3 : 1); }
+    const conv = AC.createConvolver(); conv.buffer = ir; const vg = AC.createGain(); vg.gain.value = 0.45;
+    sfxVerb = AC.createGain(); sfxVerb.connect(conv).connect(vg).connect(sfxBus);
     music = new Music(AC); music.setVolume(save.music);
+    loadKillSamples();
     // looping wind (grapple / fall speed)
     const n = AC.createBufferSource(); n.buffer = NOISE; n.loop = true;
     const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.7;
@@ -58,46 +81,57 @@ function initAudio() {
 function tone(out, t, f0, f1, dur, type = 'sine', vol = 1) {
   const o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02);
 }
-function noise(out, t, dur, freq, type = 'lowpass', vol = 1, f1) {
+function noise(out, t, dur, freq, type = 'lowpass', vol = 1, f1, q = 1) {
   const n = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
-  n.buffer = NOISE; f.type = type; f.frequency.setValueAtTime(freq, t);
+  n.buffer = NOISE; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t);
   if (f1) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   n.connect(f).connect(g).connect(out); n.start(t, Math.random()); n.stop(t + dur + 0.02);
+}
+// layered rifle shot: transient crack + body thump + mid blast + echo tail (via reverb)
+function gunshot(out, t, { crack = 1, body = 1, low = 50, tail = 1, tone2 = 0 } = {}) {
+  const rev = AC.createGain(); rev.gain.value = 0.9 * tail; rev.connect(sfxVerb);
+  noise(out, t, 0.03, 9000, 'highpass', 0.9 * crack);                    // supersonic crack
+  noise(out, t, 0.12, 4500, 'bandpass', 0.8 * crack, 1200, 0.8);         // blast
+  noise(out, t, 0.45, 1800, 'lowpass', 1.0 * body, 220);                 // body
+  tone(out, t, 140, low, 0.35, 'sine', 1.0 * body);                      // chest thump
+  tone(out, t, 70, 30, 0.6, 'sine', 0.6 * body);                         // sub
+  noise(rev, t, 0.9, 2500, 'lowpass', 0.6 * tail, 300);                  // echo off the buildings
+  if (tone2) tone(out, t, tone2, tone2 * 0.4, 0.3, 'sawtooth', 0.05);
+  for (const dt of [0.16, 0.31]) noise(out, t + dt, 0.25, 900, 'lowpass', 0.18 * tail / (dt * 6), 300);   // slap-back
 }
 function sfx(type, vol = 1) {
   if (!AC || vol <= 0.01) return;
   const t = AC.currentTime, out = AC.createGain();
   out.gain.value = vol * save.vol * 0.6; out.connect(sfxBus);
   switch (type) {
-    case 'frost': noise(out, t, 0.6, 6000, 'lowpass', 1, 300); tone(out, t, 150, 35, 0.4, 'sine', 0.9); tone(out, t, 2400, 900, 0.25, 'triangle', 0.08); break;
-    case 'magma': noise(out, t, 0.7, 3500, 'lowpass', 1.1, 150); tone(out, t, 110, 28, 0.5, 'sawtooth', 0.35); break;
-    case 'volt': noise(out, t, 0.45, 7000, 'lowpass', 0.9, 400); tone(out, t, 1800, 120, 0.22, 'square', 0.12); tone(out, t, 140, 40, 0.35, 'sine', 0.8); break;
-    case 'toxic': noise(out, t, 0.25, 1400, 'lowpass', 0.9, 200); tone(out, t, 90, 40, 0.2, 'sine', 0.7); noise(out, t + 0.02, 0.12, 4000, 'bandpass', 0.15); break;
-    case 'galaxy': noise(out, t, 0.8, 5000, 'lowpass', 1, 200); tone(out, t, 160, 30, 0.6, 'sine', 1); tone(out, t, 3000, 600, 0.5, 'sine', 0.1); tone(out, t + 0.05, 4400, 1200, 0.45, 'sine', 0.06); break;
-    case 'boltup': noise(out, t, 0.04, 3200, 'bandpass', 0.7); break;
-    case 'boltback': noise(out, t, 0.07, 2200, 'bandpass', 0.8); break;
-    case 'shell': tone(out, t, 3200, 2600, 0.05, 'triangle', 0.12); tone(out, t + 0.12, 3000, 2500, 0.04, 'triangle', 0.08); break;
+    case 'frost': gunshot(out, t, { low: 45 }); tone(out, t, 2600, 900, 0.3, 'triangle', 0.06); noise(out, t + 0.01, 0.4, 7000, 'highpass', 0.08, 3000); break;
+    case 'magma': gunshot(out, t, { body: 1.25, low: 35, crack: 0.8 }); tone(out, t, 110, 28, 0.5, 'sawtooth', 0.18); noise(out, t + 0.05, 0.5, 600, 'lowpass', 0.25, 120); break;
+    case 'volt': gunshot(out, t, { body: 0.8, crack: 1.1 }); tone(out, t, 2400, 150, 0.25, 'square', 0.07); for (let i = 0; i < 4; i++) noise(out, t + 0.02 + i * 0.03, 0.03, 6000, 'bandpass', 0.15, 0, 4); break;
+    case 'toxic': noise(out, t, 0.18, 1400, 'lowpass', 0.9, 200); tone(out, t, 110, 45, 0.18, 'sine', 0.7); noise(out, t, 0.1, 5000, 'bandpass', 0.25, 2000, 2); tone(out, t + 0.01, 900, 600, 0.05, 'square', 0.05); break;
+    case 'galaxy': gunshot(out, t, { body: 1.3, low: 32, tail: 1.4 }); tone(out, t, 3000, 600, 0.5, 'sine', 0.08); tone(out, t + 0.05, 4400, 1200, 0.45, 'sine', 0.05); tone(out, t, 55, 25, 1.0, 'sine', 0.5); break;    case 'boltup': noise(out, t, 0.02, 4200, 'bandpass', 0.9, 0, 3); tone(out, t, 1900, 1500, 0.03, 'square', 0.08); noise(out, t + 0.03, 0.06, 2200, 'bandpass', 0.5, 1400, 2); break;
+    case 'boltback': noise(out, t, 0.09, 1800, 'bandpass', 0.8, 3200, 2); noise(out, t + 0.1, 0.03, 4500, 'bandpass', 1, 0, 3); tone(out, t + 0.1, 2300, 1800, 0.04, 'square', 0.1); break;
+    case 'shell': for (const [dt, v] of [[0, 0.14], [0.13, 0.09], [0.22, 0.05], [0.28, 0.03]]) { tone(out, t + dt, 4200, 3900, 0.07, 'sine', v); tone(out, t + dt, 6100, 5900, 0.04, 'sine', v * 0.5); } break;
     case 'magout': noise(out, t, 0.06, 1800, 'bandpass', 0.8); break;
     case 'magin': noise(out, t, 0.05, 2600, 'bandpass', 1); noise(out, t + 0.06, 0.04, 1200, 'bandpass', 0.6); break;
-    case 'hook': noise(out, t, 0.08, 900, 'lowpass', 0.9); tone(out, t, 260, 90, 0.12, 'square', 0.18); noise(out, t + 0.02, 0.3, 3000, 'bandpass', 0.35, 7000); break;
-    case 'hookhit': noise(out, t, 0.06, 2600, 'bandpass', 1); tone(out, t, 1400, 700, 0.1, 'triangle', 0.3); tone(out, t + 0.03, 300, 120, 0.15, 'square', 0.12); break;
-    case 'reel': for (let i = 0; i < 6; i++) noise(out, t + i * 0.035, 0.02, 2600 + i * 200, 'bandpass', 0.35); break;
+    case 'hook': noise(out, t, 0.06, 1200, 'lowpass', 1); tone(out, t, 180, 70, 0.12, 'sine', 0.7); noise(out, t + 0.01, 0.35, 1500, 'bandpass', 0.5, 7500, 2); tone(out, t + 0.01, 500, 1500, 0.3, 'sawtooth', 0.04); break;
+    case 'hookhit': noise(out, t, 0.05, 3500, 'bandpass', 1.1, 0, 2); tone(out, t, 1700, 1650, 0.35, 'sine', 0.22); tone(out, t, 2550, 2500, 0.25, 'sine', 0.12); tone(out, t, 160, 60, 0.15, 'sine', 0.6); break;
+    case 'reel': for (let i = 0; i < 10; i++) noise(out, t + i * 0.028, 0.018, 2400 + i * 180, 'bandpass', 0.4 - i * 0.025, 0, 4); tone(out, t, 300, 900, 0.3, 'sawtooth', 0.03); break;
     case 'hookmiss': tone(out, t, 600, 200, 0.2, 'triangle', 0.12); break;
-    case 'hit': tone(out, t, 1100, 900, 0.07, 'square', 0.25); noise(out, t, 0.05, 3000, 'bandpass', 0.4); break;
-    case 'head': tone(out, t, 1500, 1500, 0.06, 'square', 0.3); tone(out, t + 0.07, 2200, 2200, 0.12, 'square', 0.3); noise(out, t, 0.08, 5000, 'highpass', 0.5); break;
-    case 'kill': tone(out, t, 523, 523, 0.09, 'triangle', 0.5); tone(out, t + 0.08, 784, 784, 0.1, 'triangle', 0.5); tone(out, t + 0.16, 1046, 1046, 0.22, 'triangle', 0.55); tone(out, t, 80, 40, 0.3, 'sine', 0.8); break;
+    case 'hit': noise(out, t, 0.08, 900, 'lowpass', 0.9); tone(out, t, 180, 80, 0.09, 'sine', 0.6); tone(out, t + 0.01, 1250, 1250, 0.07, 'triangle', 0.3); break;
+    case 'head': noise(out, t, 0.05, 5500, 'highpass', 0.7); tone(out, t, 2600, 2580, 0.5, 'sine', 0.3); tone(out, t, 3900, 3870, 0.35, 'sine', 0.15); tone(out, t, 5200, 5160, 0.2, 'sine', 0.08); noise(out, t, 0.1, 700, 'lowpass', 0.7); break;
+    case 'kill': tone(out, t, 80, 35, 0.4, 'sine', 0.9); noise(out, t, 0.5, 6000, 'highpass', 0.12, 2000); for (const [dt, f] of [[0, 784], [0.07, 988], [0.14, 1319]]) { tone(out, t + dt, f, f, 0.25, 'triangle', 0.25); tone(out, t + dt, f * 2, f * 2, 0.12, 'sine', 0.06); } break;
     case 'streak': for (let i = 0; i < 4; i++) tone(out, t + i * 0.07, 660 * Math.pow(1.26, i), 660 * Math.pow(1.26, i), 0.12, 'square', 0.18); break;
-    case 'knife': noise(out, t, 0.12, 3000, 'highpass', 0.5, 8000); break;
-    case 'hurt': tone(out, t, 220, 110, 0.18, 'sawtooth', 0.25); break;
-    case 'jump': tone(out, t, 200, 380, 0.1, 'sine', 0.15); break;
-    case 'land': noise(out, t, 0.1, 400, 'lowpass', 0.6); break;
+    case 'knife': noise(out, t, 0.18, 1500, 'bandpass', 0.6, 6000, 1.5); noise(out, t + 0.04, 0.1, 7000, 'highpass', 0.25); tone(out, t + 0.02, 3200, 2800, 0.12, 'sine', 0.04); break;
+    case 'hurt': noise(out, t, 0.12, 600, 'lowpass', 0.9); tone(out, t, 120, 50, 0.2, 'sine', 0.9); tone(out, t, 4000, 3950, 0.6, 'sine', 0.035); break;
+    case 'jump': noise(out, t, 0.07, 700, 'lowpass', 0.5); noise(out, t + 0.01, 0.12, 1500, 'bandpass', 0.15, 3500); break;
+    case 'land': noise(out, t, 0.14, 500, 'lowpass', 0.9, 150); tone(out, t, 110, 45, 0.15, 'sine', 0.5); noise(out, t + 0.02, 0.1, 2500, 'bandpass', 0.12); break;
     case 'wallkick': noise(out, t, 0.12, 700, 'lowpass', 1.2); tone(out, t, 140, 55, 0.18, 'sine', 0.9); noise(out, t + 0.03, 0.25, 2500, 'bandpass', 0.3, 900); break;
     case 'slide': noise(out, t, 0.5, 900, 'bandpass', 0.35, 400); break;
-    case 'equip': noise(out, t, 0.05, 2500, 'bandpass', 0.4); noise(out, t + 0.12, 0.04, 1800, 'bandpass', 0.3); break;
+    case 'equip': noise(out, t, 0.08, 1200, 'bandpass', 0.35, 2600); noise(out, t + 0.14, 0.03, 3500, 'bandpass', 0.6, 0, 3); tone(out, t + 0.14, 2100, 1900, 0.04, 'square', 0.06); break;
     case 'buy': tone(out, t, 880, 880, 0.08, 'triangle', 0.4); tone(out, t + 0.08, 1320, 1320, 0.15, 'triangle', 0.4); break;
     case 'coin': tone(out, t, 1568, 1568, 0.05, 'square', 0.12); tone(out, t + 0.05, 2093, 2093, 0.12, 'square', 0.12); break;
   }
@@ -840,7 +874,8 @@ function killBanner(name, head, coins) {
     ${multi || streak ? `<div class="kt3">${[multi, streak].filter(Boolean).join(' · ')}</div>` : ''}</div>
     <div class="kcoin">+${coins} 🪙</div>`;
   kb.classList.remove('show'); void kb.offsetWidth; kb.classList.add('show');
-  sfx('kill', 1); if (multi || P.streak >= 3) setTimeout(() => sfx('streak', 0.8), 200); setTimeout(() => sfx('coin', 0.6), 350);
+  if (!playKillSample()) sfx('kill', 1); else sfx('kill', 0.35);
+  if (multi || P.streak >= 3) setTimeout(() => sfx('streak', 0.8), 200); setTimeout(() => sfx('coin', 0.6), 350);
 }
 let centerT = 0;
 function centerMsg(html, t) { $('center').innerHTML = html; centerT = t; }
