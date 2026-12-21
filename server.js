@@ -13,7 +13,8 @@ const MATCH_TIME = 300;      // seconds
 const RESPAWN_TIME = 3;      // seconds
 const SPAWN_COUNT = 8;       // must match client spawn list
 const WEAPONS = {
-  sniper: { cd: 700, range: 400 },
+  frost:  { cd: 1000, range: 500, body: 90, leg: 60 },
+  magma:  { cd: 650,  range: 500, body: 75, leg: 55 },
   knife:  { cd: 280, range: 5, dmg: 60 },
   kick:   { cd: 2500, range: 6, dmg: 45 },
 };
@@ -36,15 +37,16 @@ class ArenaRoom extends Room {
       if (!p || !p.alive || !m) return;
       p.x = num(m.x, p.x); p.y = num(m.y, p.y); p.z = num(m.z, p.z);
       p.yaw = num(m.yaw); p.pitch = num(m.pitch);
-      p.w = m.w === 'knife' ? 'knife' : 'sniper';
+      p.w = ['frost', 'magma', 'knife'].includes(m.w) ? m.w : 'frost';
       p.g = Array.isArray(m.g) && m.g.length === 3 ? m.g.map(v => num(v)) : null;
       p.k = !!m.k;
       p.sc = !!m.sc;
+      p.sl = !!m.sl;
     });
 
     this.onMessage('shot', (client, m) => {
       if (!m || !Array.isArray(m.a) || !Array.isArray(m.b)) return;
-      this.broadcast('shot', { id: client.sessionId, a: m.a.map(v => num(v)), b: m.b.map(v => num(v)) }, { except: client });
+      this.broadcast('shot', { id: client.sessionId, w: m.w === 'magma' ? 'magma' : 'frost', a: m.a.map(v => num(v)), b: m.b.map(v => num(v)) }, { except: client });
     });
 
     this.onMessage('fx', (client, m) => {
@@ -101,9 +103,9 @@ class ArenaRoom extends Room {
     a.last[wName] = now;
 
     let dmg = w.dmg || 0, head = false;
-    if (wName === 'sniper') {
+    if (wName === 'frost' || wName === 'magma') {
       head = m.part === 'head';
-      dmg = head ? 150 : m.part === 'leg' ? 55 : 80;
+      dmg = head ? 150 : m.part === 'leg' ? w.leg : w.body;
     }
     if (wName === 'kick' && Array.isArray(m.v)) {
       let [vx, vy, vz] = m.v.map(v => num(v));
@@ -186,7 +188,7 @@ class ArenaRoom extends Room {
         id: p.id, n: p.name, s: p.skin,
         x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), pi: r(p.pitch),
         a: p.alive, hp: Math.round(p.hp), kl: p.kills, d: p.deaths,
-        g: p.g, w: p.w, k: p.k, sc: p.sc,
+        g: p.g, w: p.w, k: p.k, sc: p.sc, sl: p.sl,
       })),
     });
   }
@@ -197,8 +199,17 @@ const gameServer = new Server({
   greet: false,
   express: (app) => {
     app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build')));
+    app.use('/vendor/three-addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
     app.use('/vendor/colyseus', express.static(path.join(__dirname, 'node_modules/@colyseus/sdk/dist')));
     app.get('/health', (_req, res) => res.json({ ok: true }));
+    if (process.env.DEBUG_SHOT_DIR) {   // dev only: save canvas captures for visual checks
+      app.post('/__shot/:name', express.text({ limit: '40mb' }), async (req, res) => {
+        const fs = await import('node:fs');
+        const b64 = String(req.body).replace(/^data:image\/\w+;base64,/, '');
+        fs.writeFileSync(path.join(process.env.DEBUG_SHOT_DIR, req.params.name.replace(/[^\w-]/g, '') + '.png'), Buffer.from(b64, 'base64'));
+        res.json({ ok: true });
+      });
+    }
     app.use(express.static(path.join(__dirname, 'public')));
   },
 });

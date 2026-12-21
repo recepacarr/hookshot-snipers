@@ -4,14 +4,18 @@ Tarayıcıda oynanan, online çok oyunculu kanca + keskin nişancı arena oyunu.
 Three.js (istemci) + Colyseus 0.18 (sunucu).
 
 ## Özellikler
-- **Keskin nişancı tüfeği**: dürbün (sağ tık), kafadan tek atış, 5'lik şarjör
-- **Bıçak**: yakın dövüş, daha hızlı koşma
-- **Kanca (E)**: duvarlara, platformlara ya da düşmanlara takılıp uç
-- **Uçan tekme (F)**: düşmanı boşluğa it; son 6 saniyede vuran kişi leşi alır
-- Çift zıplama, boşluk üstünde süzülen adalar
-- **Online FFA** (Colyseus): oda başına 12 oyuncu, 20 leş ya da 5 dakika
+- **Şehir haritası**: gökdelenler, çatılar, sokaklar, park, meydan ve çeşme, deniz kıyısı (tüm oyuncularda aynı, seed'li üretim)
+- **İki detaylı keskin nişancı tüfeği**
+  - **BUZKIRAN** (buz): 5'lik şarjör, gövde 90 / kafa 150 hasar, buz kristalleri, kar efekti
+  - **MAGMA** (lav): 7'lik şarjör, daha hızlı atış, parlayan lav çatlakları, kıvılcım/duman
+  - Animasyonlu sürgü (bolt), şarjör değişimi, kovan atma, inceleme animasyonu, dürbün
+- **Bıçak** (3): yakın dövüş
+- **Kanca eldiveni (E)**: parlayan ışın halat; duvara, çatıya ya da düşmana takılıp uç
+- **Uçan tekme (F)**, **kayma (C/Ctrl)**, çift zıplama
+- **Karakter**: rig'lenmiş GLB karakter (eklem hiyerarşisi + prosedürel koşma/zıplama/kayma/nişan animasyonları), birinci şahısta kendi kolları
+- **Online FFA** (Colyseus): oda başına 12 oyuncu, 20 leş ya da 5 dakika; isabetler sunucuda doğrulanır
 - **Botlarla antrenman** modu (çevrimdışı, zorluk ayarlı)
-- Coin kazan, mağazadan silah/kanca kaplaması al (tarayıcıda kaydedilir)
+- Coin kazan, mağazadan kanca ışını rengi al (tarayıcıda kaydedilir)
 
 ## Yerelde çalıştırma
 ```bash
@@ -35,6 +39,11 @@ npm start
 | Sol tık / Sağ tık | Ateş-bıçak / dürbün |
 | E (basılı) | Kanca |
 | F | Uçan tekme |
-| 1, 2, Q, tekerlek | Silah değiştir |
+| C / Ctrl | Kayma |
+| 1, 2, 3, Q, tekerlek | Silah değiştir |
 | R | Şarjör |
+| V | Silahı incele |
 | Tab | Skor tablosu |
+
+## Krediler
+- Karakter modeli: "Roblox - Roblox" — Назар Окружко (Sketchfab), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Rig ve animasyonlar oyunda prosedürel olarak eklenir.

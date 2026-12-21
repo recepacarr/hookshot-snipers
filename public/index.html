@@ -4,32 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hookshot Snipers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="hud" class="hidden">
-  <div id="top"><span id="timer">5:00</span><span id="myscore">0 / 20</span><span id="leader"></span></div>
-  <div id="feed"></div>
-  <div id="cross"><div class="dot"></div></div>
-  <div id="hitm">✕</div>
-  <div id="scope"><div class="ring"></div><div class="h"></div><div class="v"></div></div>
-  <div id="dmg"></div>
-  <div id="bottom">
-    <div id="hpbox"><div id="hpbar"></div><span id="hptxt">100</span></div>
-    <div id="abil"><div id="ab-g" class="ab">E<br><small>KANCA</small></div><div id="ab-k" class="ab">F<br><small>TEKME</small></div></div>
-    <div id="ammo"><span id="weap">KESKİN NİŞANCI</span><b id="ammotxt">5 / ∞</b></div>
+  <div id="top">
+    <div class="mode">HERKES TEKE TEK<small>ŞEHİR</small></div>
+    <div class="score"><div class="sbox blue"><span id="mykills">0</span><small>SEN</small></div><div id="timer">05:00</div><div class="sbox red"><span id="leadkills">0</span><small>LİDER</small></div></div>
+    <div class="goal">İLK 20 LEŞ!</div>
   </div>
+  <div id="chips"></div>
+  <div id="coinbox">🪙 <b id="coins3">0</b></div>
+  <div id="feed"></div>
+  <div id="cross"><div class="dot"></div><div class="hookbar"><i></i><i></i><i></i></div></div>
+  <div id="hitm">✕</div>
+  <div id="scope"><div class="ring"></div><div class="h"></div><div class="v"></div><div class="mil"></div></div>
+  <div id="dmg"></div>
+  <div id="hpwrap"><div id="hpnum">100</div><div id="hpbox"><div id="hpbar"></div></div></div>
+  <div id="ammo"><span id="ammotxt">5<small>/∞</small></span></div>
+  <div id="hints">
+    <div id="h-grapple"><b>KANCA</b><kbd>E</kbd></div>
+    <div id="h-slide"><b>KAYMA</b><kbd>C</kbd></div>
+    <div id="h-kick"><b>TEKME</b><kbd>F</kbd></div>
+    <div><b>İNCELE</b><kbd>V</kbd></div>
+  </div>
+  <div id="slots"></div>
+  <div id="bottomhints"><div><b>SKOR</b><kbd>TAB</kbd></div></div>
   <div id="center"></div>
   <div id="board" class="hidden"></div>
 </div>
 
 <div id="menu" class="screen">
   <h1>HOOKSHOT<span>SNIPERS</span></h1>
-  <p class="sub">Kancayla uç · Tekmele · Tek atış</p>
+  <p class="sub">Kancayla uç · Çatılardan nişan al · Tek atış</p>
   <input id="name" maxlength="16" placeholder="Oyuncu adı">
   <div class="btns">
-    <button id="btn-online" class="big">🌐 ONLINE OYNA</button>
-    <button id="btn-bots" class="big alt">🤖 BOTLARLA OYNA</button>
+    <button id="btn-online" class="big" disabled>🌐 ONLINE OYNA</button>
+    <button id="btn-bots" class="big alt" disabled>🤖 BOTLARLA OYNA</button>
   </div>
   <div class="btns">
     <button id="btn-shop">🛒 Mağaza</button>
@@ -37,11 +51,13 @@
     <button id="btn-help">❓ Kontroller</button>
   </div>
   <div class="coins">🪙 <b id="coins">0</b></div>
+  <div id="loading"></div>
   <div id="netstat"></div>
+  <div class="credit">Karakter modeli: “Roblox - Roblox”, Назар Окружко (Sketchfab), CC BY 4.0</div>
 </div>
 
 <div id="shop" class="screen hidden">
-  <h2>MAĞAZA <span class="coins">🪙 <b id="coins2">0</b></span></h2>
+  <h2>KANCA IŞINI <span class="coins">🪙 <b id="coins2">0</b></span></h2>
   <div id="skins"></div>
   <button class="back">Geri</button>
 </div>
@@ -59,18 +75,17 @@
 <div id="help" class="screen hidden">
   <h2>KONTROLLER</h2>
   <table>
-    <tr><td>WASD</td><td>Hareket</td></tr>
-    <tr><td>Boşluk</td><td>Zıpla (havada bir kez daha)</td></tr>
+    <tr><td>WASD / Boşluk</td><td>Hareket / zıpla (havada bir kez daha)</td></tr>
     <tr><td>Sol tık</td><td>Ateş / bıçak</td></tr>
     <tr><td>Sağ tık (basılı)</td><td>Dürbün</td></tr>
-    <tr><td>E (basılı)</td><td>Kanca at – duvara ya da düşmana</td></tr>
-    <tr><td>F</td><td>Uçan tekme (düşmanı boşluğa it!)</td></tr>
-    <tr><td>1 / 2 / Q / Tekerlek</td><td>Silah değiştir</td></tr>
-    <tr><td>R</td><td>Şarjör değiştir</td></tr>
-    <tr><td>Tab</td><td>Skor tablosu</td></tr>
-    <tr><td>Esc</td><td>Duraklat</td></tr>
+    <tr><td>E (basılı)</td><td>Kanca – duvara, çatıya ya da düşmana</td></tr>
+    <tr><td>C</td><td>Kayma (koşarken)</td></tr>
+    <tr><td>F</td><td>Uçan tekme</td></tr>
+    <tr><td>1 / 2 / 3</td><td>Buzkıran / Magma / Bıçak</td></tr>
+    <tr><td>R / V</td><td>Şarjör / silahı incele</td></tr>
+    <tr><td>Tab / Esc</td><td>Skor tablosu / duraklat</td></tr>
   </table>
-  <p class="sub">Boşluğa düşen ölür. Son 6 saniyede sana vuran kişi skoru alır.</p>
+  <p class="sub">Denize düşen ölür. Son 6 saniyede sana vuran kişi leşi alır.</p>
   <button class="back">Geri</button>
 </div>
 
@@ -87,7 +102,7 @@
 </div>
 
 <script src="/vendor/colyseus/colyseus.js"></script>
-<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js" } }</script>
+<script type="importmap">{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three-addons/" } }</script>
 <script type="module" src="game.js"></script>
 </body>
 </html>
