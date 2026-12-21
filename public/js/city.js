@@ -83,6 +83,14 @@ function mats() {
   T.lamp = new THREE.MeshBasicMaterial({ color: 0xfff4c4 });
   T.outerGround = new THREE.MeshStandardMaterial({ roughness: 0.95, map: tex(256, 256, (g) => { g.fillStyle = '#55585d'; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, 0.15, 5000); }) });
   T.outerGround.map.repeat.set(120, 120);
+  T.water = new THREE.MeshStandardMaterial({ color: 0x3a9ad9, roughness: 0.12, metalness: 0.35, map: tex(256, 256, (g) => {
+    g.fillStyle = '#3f9fe0'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(255,255,255,${0.08 + Math.random() * 0.22})`; const x = Math.random() * 256, y = Math.random() * 256, w = 6 + Math.random() * 22; g.fillRect(x, y, w, 1.5); }
+    for (let i = 0; i < 200; i++) { g.fillStyle = 'rgba(10,60,120,.18)'; g.fillRect(Math.random() * 256, Math.random() * 256, 10 + Math.random() * 20, 2); }
+  }) });
+  T.water.map.repeat.set(160, 160);
+  T.quay = new THREE.MeshStandardMaterial({ roughness: 0.9, map: tex(128, 128, (g) => { g.fillStyle = '#b7b2a8'; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 0.1, 2000); g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2; for (let y = 0; y <= 128; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); } for (let y = 0; y < 128; y += 32) for (let x = (y / 32) % 2 ? 32 : 0; x < 128; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }) });
+  T.railing = new THREE.MeshStandardMaterial({ color: 0x2d3640, roughness: 0.4, metalness: 0.7 });
   T.fountainWater = new THREE.MeshStandardMaterial({ color: 0x6cc7ff, roughness: 0.1, emissive: 0x0b3b5c });
   T.carGlass = new THREE.MeshStandardMaterial({ color: 0x223344, roughness: 0.1, metalness: 0.6 });
   T.tire = new THREE.MeshStandardMaterial({ color: 0x1b1b1b, roughness: 0.9 });
@@ -130,7 +138,7 @@ function boxGeo(w, h, d, tile = 4, faces = null) {
 }
 
 // ------------------------------------------------------------------ city
-export const CITY = { N: 7, BLOCK: 36, PITCH: 50 };
+export const CITY = { N: 8, BLOCK: 36, PITCH: 50 };
 export function buildCity(scene) {
   const M = mats();
   const rnd = mulberry32(20261221);
@@ -145,26 +153,36 @@ export function buildCity(scene) {
   const { N, BLOCK, PITCH } = CITY;
   const half = (N - 1) / 2 * PITCH + BLOCK / 2 + 12;    // edge of the playable city (outer ring road)
 
-  // ground: playable asphalt + a wide visual ground under the surrounding city
+  // ground: the city is an island. Asphalt inside, a concrete quay with a railing around it,
+  // then open water. An invisible barrier at the railing keeps everyone in (no falling, no water death).
+  const QUAY = 7;
   batch.add(M.asphalt, boxGeo(half * 2, 1, half * 2, 16), 0, -0.5, 0);
-  solid(0, -0.5, 0, half * 2 + 80, 1, half * 2 + 80, true);
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), M.outerGround);
-  outer.rotation.x = -Math.PI / 2; outer.position.y = -0.02; outer.receiveShadow = true; scene.add(outer);
-
-  // boundary: a continuous wall of tall buildings lining the outer ring road (hookable),
-  // the player is clamped inside, so it feels like the city just keeps going
-  const wallBuildings = [];
-  for (let side = 0; side < 4; side++) {
-    let s = -half - 26;
-    while (s < half + 26) {
-      const w = R(14, 26), h = Math.round(R(44, 110) / 4) * 4, d = R(18, 26);
-      const style = pick(['glass', 'navy', 'office', 'white', 'brick', 'beige']);
-      const c = s + w / 2, off = half + 1 + d / 2;
-      const [x, z, bw, bd] = side === 0 ? [c, off, w, d] : side === 1 ? [c, -off, w, d] : side === 2 ? [off, c, d, w] : [-off, c, d, w];
-      wallBuildings.push([x, z, bw, bd, h, style]);
-      s += w + R(0, 0.6);
+  solid(0, -0.5, 0, (half + QUAY) * 2, 1, (half + QUAY) * 2, true);
+  for (const [x, z, w, d] of [[0, half + QUAY / 2, (half + QUAY) * 2, QUAY], [0, -half - QUAY / 2, (half + QUAY) * 2, QUAY], [half + QUAY / 2, 0, QUAY, half * 2], [-half - QUAY / 2, 0, QUAY, half * 2]]) {
+    batch.add(M.quay, boxGeo(w, 3.2, d, 3), x, -1.6, z);
+  }
+  // quay edge stones, railing and lamps
+  const E = half + QUAY - 0.4;
+  for (const sg of [-1, 1]) {
+    batch.add(M.concrete, boxGeo((E + 0.4) * 2, 0.35, 0.8, 2), 0, 0.17, sg * E);
+    batch.add(M.concrete, boxGeo(0.8, 0.35, (E + 0.4) * 2, 2), sg * E, 0.17, 0);
+    for (const ax of ['x', 'z']) {
+      const rail = (len) => new THREE.BoxGeometry(ax === 'x' ? len : 0.08, 0.08, ax === 'x' ? 0.08 : len);
+      const px = ax === 'x' ? 0 : sg * E, pz = ax === 'x' ? sg * E : 0;
+      batch.add(M.railing, rail(E * 2), px, 1.25, pz); batch.add(M.railing, rail(E * 2), px, 0.75, pz);
+      for (let s = -E; s <= E; s += 2.5) batch.add(M.railing, new THREE.BoxGeometry(0.1, 1.1, 0.1), ax === 'x' ? s : px, 0.8, ax === 'x' ? pz : s);
+      for (let s = -E + 10; s <= E - 10; s += 30) lampAtQ(ax === 'x' ? s : px - sg * 0.8, ax === 'x' ? pz - sg * 0.8 : s);
     }
   }
+  function lampAtQ(x, z) {
+    batch.add(M.darkMetal, new THREE.CylinderGeometry(0.09, 0.12, 5, 8), x, 2.75, z);
+    batch.add(M.lamp, new THREE.SphereGeometry(0.32, 10, 8), x, 5.4, z);
+  }
+  // water all around the island
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), M.water);
+  water.rotation.x = -Math.PI / 2; water.position.y = -1.2; scene.add(water);
+  // the railing is solid; beyond it the player is clamped to `bounds` (invisible barrier)
+  for (const sg of [-1, 1]) { solid(0, 0.7, sg * E, E * 2, 1.4, 0.3); solid(sg * E, 0.7, 0, 0.3, 1.4, E * 2); }
 
   // road markings
   for (let i = 0; i < N - 1; i++) {
@@ -265,7 +283,7 @@ export function buildCity(scene) {
 
   for (let ix = 0; ix < N; ix++) for (let iz = 0; iz < N; iz++) {
     const bx = (ix - (N - 1) / 2) * PITCH, bz = (iz - (N - 1) / 2) * PITCH;
-    const centre = ix === (N - 1) / 2 && iz === (N - 1) / 2;
+    const centre = ix === Math.floor(N / 2) && iz === Math.floor(N / 2);
     const park = !centre && rnd() < 0.12;
     // sidewalk slab
     batch.add(M.sidewalk, boxGeo(BLOCK + 4, 0.25, BLOCK + 4, 2), bx, 0.125, bz);
@@ -276,8 +294,6 @@ export function buildCity(scene) {
       streetPts.push(new V3(bx + k, 0.05, bz + BLOCK / 2 + 6), new V3(bx + BLOCK / 2 + 6, 0.05, bz + k));
     }
     hydrantAt(bx + BLOCK / 2 + 1, bz + R(-10, 10));
-    if (rnd() < 0.7) carAt(bx + BLOCK / 2 + 4, bz + R(-12, 12), 0);
-    if (rnd() < 0.5) carAt(bx + R(-12, 12), bz - BLOCK / 2 - 4, Math.PI / 2);
 
     if (centre) {
       // plaza with fountain and trees
@@ -326,47 +342,37 @@ export function buildCity(scene) {
     batch.add(M.yellow, new THREE.PlaneGeometry(0.25, 3).rotateX(-Math.PI / 2), sg * ring, 0.02, s);
     batch.add(M.yellow, new THREE.PlaneGeometry(3, 0.25).rotateX(-Math.PI / 2), s, 0.021, sg * ring);
   }
-  // boundary wall buildings (solid + hookable)
-  for (const [x, z, w, d, h, style] of wallBuildings) {
-    building(x, z, w, d, h, style);
-    batch.add(M.sidewalk, boxGeo(w + 2, 0.25, d + 2, 2), x, 0.125, z);
-  }
   batch.flush(scene);
 
-  // the city keeps going outside the arena: a second ring of buildings + far skyline (decor only)
+  // distant city skyline across the water: flat hazy silhouettes in 3 depth layers (decor only, unaffected by fog)
   const sky = new Batch();
-  for (let side = 0; side < 4; side++) {
-    let s = -half - 90;
-    while (s < half + 90) {
-      const w = R(16, 34), h = R(50, 170), d = R(18, 34), style = pick(['glass', 'navy', 'office', 'white', 'beige']);
-      const c = s + w / 2, off = half + 30 + R(0, 40) + d / 2;
-      if (side === 0) sky.add(M[style], boxGeo(w, h, d, 4, ['px', 'nx', 'pz', 'nz', 'py']), c, h / 2, off);
-      else if (side === 1) sky.add(M[style], boxGeo(w, h, d, 4, ['px', 'nx', 'pz', 'nz', 'py']), c, h / 2, -off);
-      else if (side === 2) sky.add(M[style], boxGeo(d, h, w, 4, ['px', 'nx', 'pz', 'nz', 'py']), off, h / 2, c);
-      else sky.add(M[style], boxGeo(d, h, w, 4, ['px', 'nx', 'pz', 'nz', 'py']), -off, h / 2, c);
-      s += w + R(2, 8);
+  const layers = [[640, 0x7393b7, 60, 230], [820, 0x8eaccb, 80, 300], [1000, 0xa9c5df, 100, 360]];
+  for (const [r0, col, h0, h1] of layers) {
+    const m = new THREE.MeshBasicMaterial({ color: col, fog: false });
+    const n = Math.round(r0 / 5);
+    for (let i = 0; i < n; i++) {
+      if (rnd() < 0.18) continue;                                  // gaps make it read as a skyline
+      const a = i / n * Math.PI * 2 + rnd() * 0.01, r = r0 + R(-40, 40);
+      const w = R(18, 48), h = rnd() < 0.15 ? R(h1 * 0.8, h1 * 1.15) : R(h0, h1 * 0.6);
+      sky.add(m, new THREE.BoxGeometry(w, h, w), Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r, -a);
+      if (h > h1 * 0.75 && rnd() < 0.6) sky.add(m, new THREE.CylinderGeometry(0.6, 1.2, h * 0.25, 6), Math.cos(a) * r, h + h * 0.12, Math.sin(a) * r);  // antenna spire
     }
-  }
-  for (let i = 0; i < 110; i++) {
-    const a = i / 110 * Math.PI * 2 + rnd() * 0.04, r = R(360, 520);
-    const w = R(16, 40), h = R(40, 220), style = pick(['glass', 'navy', 'office', 'white']);
-    sky.add(M[style], boxGeo(w, h, w, 4, ['px', 'nx', 'pz', 'nz']), Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r, -a);
-  }
-  sky.flush(scene, { shadows: false });
+  }  sky.flush(scene, { shadows: false });
 
   // spawns: 4 rooftops + 4 street corners (exactly 8, deterministic)
   roofSpawns.sort((a, b) => a.x - b.x || a.z - b.z);
   const spawns = [];
   for (let i = 0; i < 4 && roofSpawns.length; i++) spawns.push(roofSpawns[Math.floor(i * roofSpawns.length / 4)]);
   const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-  for (const [sx, sz] of corners) spawns.push(new V3(sx * PITCH * 0.5 + sx * 3, 0.05, sz * PITCH * 0.5));
+  const st = N % 2 ? 0.5 : 1;     // street intersections
+  for (const [sx, sz] of corners) spawns.push(new V3(sx * PITCH * st + sx * 3, 0.05, sz * PITCH * st));
   while (spawns.length < 8) spawns.push(streetPts[spawns.length]);
-  return { colliders, walkables, spawns, streetPts, bounds: half - 0.5 };
+  return { colliders, walkables, spawns, streetPts, bounds: E - 0.6, water };
 }
 
 // ------------------------------------------------------------------ sky dome
 export function addSky(scene) {
-  const geo = new THREE.SphereGeometry(900, 32, 16);
+  const geo = new THREE.SphereGeometry(1900, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(0x1c64d6) }, mid: { value: new THREE.Color(0x4f9cf0) }, bottom: { value: new THREE.Color(0xbfe3ff) } },

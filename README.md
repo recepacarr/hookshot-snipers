@@ -4,7 +4,9 @@ Tarayıcıda oynanan, online çok oyunculu kanca + keskin nişancı arena oyunu.
 Three.js (istemci) + Colyseus 0.18 (sunucu).
 
 ## Özellikler
-- **Büyük, kapalı şehir haritası** (7×7 blok): gökdelenler, çatılar, sokaklar, meydan. Şehrin kenarı kesintisiz yüksek binalarla çevrili, dışarıda uzanan bir skyline var; şehirden çıkılamaz, düşerek ölüm yok.
+- **Ada şehir haritası** (8×8 blok): gökdelenler, çatılar, sokaklar, meydan. Etrafı rıhtım ve korkulukla çevrili, ötesinde deniz ve uzakta şehir silüeti var; görünmez bariyer yüzünden şehirden çıkılamaz, suya düşülmez.
+- **Duvar tekmesi**: havada duvara çarpınca ayaklarınla itip sıçrarsın (animasyonlu)
+- **Herkes herkesi görür**: duvar arkasındaki oyuncular kırmızı silüet ve üstlerinde işaretle görünür
 - **5 keskin nişancı tüfeği** (animasyonlu sürgü, şarjör değişimi, kovan atma, inceleme, dürbün, tema efektleri)
   - BUZKIRAN ❄️ ve MAGMA 🔥 (ücretsiz), VOLTAJ ⚡ (400), ZEHİR ☣️ (650), GALAKSİ 🌌 (1000)
 - **5 bıçak**: TAKTİK (ücretsiz), NEON KARAMBİT (200), BUZ HANÇERİ (350), LAV SATIRI (500), GECE KILICI (750)
@@ -32,8 +34,7 @@ npm start
 |---|---|
 | WASD | Hareket |
 | Boşluk (yerde) | Zıpla |
-| Boşluk (havada) | Kanca at (yerden çift Boşluk = zıpla + kanca) · kancadayken: bırak + sıçra |
-| E | Kanca at / bırak |
+| Boşluk (havada, basılı tut) | Kanca at ve halatta kal (yerden çift Boşluk = zıpla + kanca) · bırakınca halat salınır |
 | Sol tık / Sağ tık | Ateş-bıçak / dürbün |
 | V | Kayma |
 | F | Silahı incele |

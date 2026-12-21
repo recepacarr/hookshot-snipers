@@ -91,6 +91,7 @@ function sfx(type, vol = 1) {
     case 'hurt': tone(out, t, 220, 110, 0.18, 'sawtooth', 0.25); break;
     case 'jump': tone(out, t, 200, 380, 0.1, 'sine', 0.15); break;
     case 'land': noise(out, t, 0.1, 400, 'lowpass', 0.6); break;
+    case 'wallkick': noise(out, t, 0.12, 700, 'lowpass', 1.2); tone(out, t, 140, 55, 0.18, 'sine', 0.9); noise(out, t + 0.03, 0.25, 2500, 'bandpass', 0.3, 900); break;
     case 'slide': noise(out, t, 0.5, 900, 'bandpass', 0.35, 400); break;
     case 'equip': noise(out, t, 0.05, 2500, 'bandpass', 0.4); noise(out, t + 0.12, 0.04, 1800, 'bandpass', 0.3); break;
     case 'buy': tone(out, t, 880, 880, 0.08, 'triangle', 0.4); tone(out, t + 0.08, 1320, 1320, 0.15, 'triangle', 0.4); break;
@@ -113,7 +114,7 @@ document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xbfe3ff, 160, 620);
-const camera = new THREE.PerspectiveCamera(save.fov, innerWidth / innerHeight, 0.05, 1600);
+const camera = new THREE.PerspectiveCamera(save.fov, innerWidth / innerHeight, 0.05, 2600);
 camera.rotation.order = 'YXZ';
 scene.add(new THREE.HemisphereLight(0xe6f3ff, 0x6a7380, 1.25));
 const sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
@@ -174,7 +175,7 @@ function rayWorld(o, d, maxT) {
 // ---------------------------------------------------------------- physics
 const HW = 0.4, HH = 1.8, EYE = 1.62, GRAV = 28;
 function collide(e, dt) {
-  e.onGround = false;
+  e.onGround = false; e.wallHit = null;
   const list = nearBoxes(e.pos.x, e.pos.z);
   for (const axis of ['x', 'y', 'z']) {
     e.pos[axis] += e.vel[axis] * dt;
@@ -187,7 +188,10 @@ function collide(e, dt) {
         } else {
           if (b.max.y - e.pos.y < 0.55 && e.wasGround) { e.pos.y = b.max.y; continue; }
           const mid = (b.min[axis] + b.max[axis]) / 2;
-          e.pos[axis] = e.pos[axis] < mid ? b.min[axis] - HW : b.max[axis] + HW;
+          const sgn = e.pos[axis] < mid ? -1 : 1;
+          e.pos[axis] = sgn < 0 ? b.min[axis] - HW : b.max[axis] + HW;
+          const into = -e.vel[axis] * sgn;
+          if (into > (e.wallHit ? e.wallHit.speed : 0)) e.wallHit = { axis, sgn, speed: into, tall: b.max.y - e.pos.y > 1.6 };
           e.vel[axis] = 0;
         }
       }
@@ -320,8 +324,23 @@ function attachBody(e, tint) {
   e.char.g.add(nameSprite(e.name));
   e.guns = {};
   e.mats = []; e.char.g.traverse(o => { if (o.isMesh && o.material.emissive) e.mats.push(o.material); });
+  // x-ray: everyone sees everyone through walls. The silhouette mesh only draws where the body is hidden
+  // (depthFunc Greater), and a marker over the head is always on top.
+  const meshes = []; e.char.g.traverse(o => { if (o.isMesh) meshes.push(o); });
+  // order: world (0) -> silhouettes (5, only where hidden) -> the real body (6, covers them where visible)
+  for (const o of meshes) { const x = new THREE.Mesh(o.geometry, XRAY_MAT); x.renderOrder = 5; x.raycast = () => {}; o.add(x); o.renderOrder = 6; }
+  e.marker = new THREE.Sprite(MARKER_MAT); e.marker.renderOrder = 20;
+  e.marker.scale.set(0.022, 0.022, 1); e.marker.position.y = 2.75; e.char.g.add(e.marker);
+  e.char.g.traverse(o => { if (o.isSprite && o !== e.marker) { o.material.depthTest = false; o.renderOrder = 19; } });
   scene.add(e.char.g);
 }
+const XRAY_MAT = new THREE.MeshBasicMaterial({ color: 0xff3b55, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false });
+const MARKER_MAT = new THREE.SpriteMaterial({ map: (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.beginPath(); g.moveTo(32, 60); g.lineTo(8, 22); g.lineTo(56, 22); g.closePath();
+  g.fillStyle = '#ff3b55'; g.fill(); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})(), depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true });
 function showGun(e, id) {
   if (!e.guns[id]) {
     const g = tpTemplate(id).clone(true);
@@ -334,13 +353,14 @@ function removeBody(e) { if (e.char) scene.remove(e.char.g); if (e.rope) e.rope.
 function animBody(e, dt) {
   const c = e.char; if (!c) return;
   c.g.visible = e.alive || c.deadT < 2.5;
+  if (e.marker) e.marker.visible = e.alive;
   c.g.position.copy(e.pos); c.g.rotation.y = e.yaw;
   showGun(e, e.weapon);
   if (e.flashT > 0) e.flashT -= dt;
   const fl = Math.max(0, e.flashT) * 9;
   if (e.mats && (fl > 0 || e.wasFlash)) { for (const m of e.mats) m.emissive.setRGB(fl, fl * 0.95, fl * 0.9); e.wasFlash = fl > 0; }
   animateCharacter(c, { dt, speed: Math.hypot(e.vel.x, e.vel.z), onGround: e.onGround, vy: e.vel.y, pitch: e.pitch,
-    grapple: !!e.grapple, kicking: false, sliding: e.sliding > 0, alive: e.alive, weapon: isKnife(e.weapon) ? 'knife' : e.weapon });
+    grapple: !!e.grapple, kicking: e.kickT > 0, sliding: e.sliding > 0, alive: e.alive, weapon: isKnife(e.weapon) ? 'knife' : e.weapon });
 }
 
 // ---------------------------------------------------------------- viewmodel
@@ -353,8 +373,8 @@ vmScene.add(vm.root); vm.root.add(vm.hold);
 // tunables (exposed on window.__hss.tune for live adjustment)
 const TUNE = {
   hip: new V3(0.22, -0.205, -0.66), ads: new V3(0, -0.128, -0.26),
-  gripR: new V3(0.004, -0.075, 0.03), elbowR: new V3(0.16, -0.34, 0.33), twistR: -1.5, curlR: 0.95,
-  handL: new V3(-0.22, -0.2, -0.5), elbowL: new V3(-0.36, -0.4, -0.08), twistL: 0, curlL: 0.45,
+  gripR: new V3(0.016, -0.085, 0.012), elbowR: new V3(0.12, -0.16, 0.3), twistR: 1.2, curlR: 1.0,
+  handL: new V3(-0.2, -0.175, -0.5), elbowL: new V3(-0.36, -0.38, -0.08), twistL: 1.5, curlL: 1.0,
   handLfire: new V3(-0.17, -0.18, -0.68), elbowLfire: new V3(-0.33, -0.37, -0.26),
   knifeHand: new V3(0.0, -0.03, 0.0), knifeElbow: new V3(0.14, -0.26, 0.38), twistK: 0,
   knifePos: new V3(0.2, -0.17, -0.45), knifeRot: new V3(0.55, 0.1, -0.25),
@@ -374,6 +394,16 @@ function setupViewmodel() {
   vm.armR = buildArm('R', cols); vm.hold.add(vm.armR);
   vm.armL = buildArm('L', cols); vm.root.add(vm.armL);
   vm.launcher = buildLauncher(beamColor()); vm.armL.add(vm.launcher);
+  // kicking leg (only shown during a wall kick); origin = knee, shin along -Y, toes toward -Z
+  const leg = new THREE.Group(), pants = new THREE.MeshStandardMaterial({ color: 0x34405a, roughness: 0.85 });
+  const shoe = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.55 }), sole = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.7 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: beamColor(), emissiveIntensity: 1.5 });
+  const shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.5, 0.15), pants); shin.position.y = -0.25; leg.add(shin);
+  const cuffM = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.06, 0.145), pants); cuffM.position.y = -0.48; leg.add(cuffM);
+  const sh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.27), shoe); sh.position.set(0, -0.55, -0.06); leg.add(sh);
+  const so = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.29), sole); so.position.set(0, -0.615, -0.06); leg.add(so);
+  const st = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.015, 0.1), accent); st.position.set(0, -0.53, -0.12); leg.add(st);
+  leg.visible = false; vm.root.add(leg); vm.leg = leg;
 }
 const qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), DOWN = new V3(0, -1, 0);
 function placeArm(arm, hand, elbow, twist = 0) {
@@ -392,7 +422,6 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (state !== 'playing' || !P.alive) return;
   if (e.code === 'Space') onSpace();
-  if (e.code === 'KeyE') { if (P.grapple) releaseGrapple(P, true); else fireGrapple(); }
   if (e.code === 'KeyV' || e.code === 'ControlLeft' || e.code === 'KeyC') trySlide();
   if (e.code === 'KeyR') startReload();
   if (e.code === 'KeyF') startInspect();
@@ -402,7 +431,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Digit3' && lo[2]) setWeapon(lo[2]);
   if (e.code === 'KeyQ') setWeapon(P.lastWeapon && lo.includes(P.lastWeapon) ? P.lastWeapon : lo[lo.length - 1]);
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+  // holding Space keeps you on the rope, letting go releases it
+  if (e.code === 'Space' && P.grapple && state === 'playing') releaseGrapple(P, true);
+});
 addEventListener('mousedown', (e) => {
   initAudio();
   if (state !== 'playing') return;
@@ -446,11 +479,27 @@ function setWeapon(w) {
   for (const id in vm.knives) vm.knives[id].visible = id === w;
   sfx('equip', 0.7); refreshSlots();
 }
-// Space: jump on the ground; in the air it fires the grapple (so a quick double-tap from the ground jumps + hooks)
+// Space: jump on the ground; in the air it fires the grapple (double-tap from the ground = jump + hook).
+// Hold Space to stay on the rope, release it to let go.
 function onSpace() {
-  if (P.grapple) { releaseGrapple(P, true); return; }
+  if (P.grapple) return;
   if (P.onGround) { P.vel.y = 11; P.jumpT = now(); sfx('jump', 0.6); if (P.sliding > 0) { P.sliding = 0; P.vel.x *= 1.12; P.vel.z *= 1.12; } }
   else fireGrapple();
+}
+// slamming into a wall in the air: plant the feet and kick off it
+function wallKick(e, h) {
+  const n = new V3(); n.setComponent(h.axis === 'x' ? 0 : 2, h.sgn);
+  const push = 7 + Math.min(10, h.speed * 0.35);
+  e.vel.addScaledVector(n, push);
+  e.vel.y = Math.max(e.vel.y + 3, 8.5);
+  e.wallKickCd = 0.45; e.kickT = 0.4;
+  if (e.grapple) releaseGrapple(e);
+  const p = e.pos.clone().addScaledVector(n, -HW); p.y += 0.6;
+  burst(p, 0xd8dde2, 12, 4);
+  if (e === P) {
+    vm.kickT = 1; vm.kickN = n.clone(); vm.shake = 0.8; vm.landV -= 0.8;
+    sfx('wallkick', 1);
+  } else if (e.pos.distanceTo(camera.position) < 60) sfx('wallkick', distVol(e.pos) * 0.6);
 }
 function trySlide() {
   const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -533,7 +582,7 @@ function fireSniper() {
     if (hit.ent) dealDamage(hit.ent, damageFor(P.weapon, hit.part), P, P.weapon, hit.part === 'head', hit.part, hit.point, dir);
   }
   P.pitch = Math.min(1.55, P.pitch + (P.scoped ? 0.03 : 0.05));
-  vm.recoilV += 11; vm.flashT = 0.05; vm.shake = 0.6;
+  vm.recoilV += 11; vm.flashT = 0.05; vm.shake = 0.6; vm.fovKick = P.scoped ? 1.5 : 4;
   P.rescope = P.scoped; P.scoped = false;
   if (P.ammo > 0) vm.boltT = 0.0001; else setTimeout(() => startReload(), 350);
 }
@@ -615,7 +664,7 @@ function grapplePhysics(e, dt) {
   g.t += dt;
   const arrive = g.ent ? 1.8 : 2.4;
   if (d < arrive || g.t > 3.5) {
-    if (g.vault != null && e.pos.y < g.vault + 0.5) { e.vel.y = Math.max(e.vel.y, Math.sqrt(2 * GRAV * (g.vault - e.pos.y + 1.6))); const h = to.setY(0).normalize(); e.vel.x = h.x * 8; e.vel.z = h.z * 8; }
+    if (g.vault != null && e.pos.y < g.vault + 0.5) { e.vaultT = 0.9; e.vel.y = Math.max(e.vel.y, Math.sqrt(2 * GRAV * (g.vault - e.pos.y + 1.6))); const h = to.setY(0).normalize(); e.vel.x = h.x * 8; e.vel.z = h.z * 8; }
     else if (!g.ent) e.vel.y = Math.max(e.vel.y, 5);
     releaseGrapple(e); return;
   }
@@ -806,9 +855,12 @@ function updatePlayer(dt) {
   grapplePhysics(P, dt);
   const vyBefore = P.vel.y, wasG = P.onGround;
   collide(P, dt);
+  P.wallKickCd -= dt;
+  P.vaultT -= dt; P.kickT -= dt;
+  if (P.wallHit && !P.onGround && P.wallHit.tall && P.wallHit.speed > 5 && !(P.wallKickCd > 0) && !(P.vaultT > 0) && P.vel.y < 7) wallKick(P, P.wallHit);
   if (P.onGround && !wasG && vyBefore < -8) { vm.landV -= Math.min(1.5, -vyBefore / 14); sfx('land', Math.min(1, -vyBefore / 25)); }
   if (!ONLINE && P.hp < 100) { P.regenT -= dt; if (P.regenT <= 0) P.hp = Math.min(100, P.hp + 20 * dt); }
-  if (P.pos.y < -20) spawnEnt(P);         // safety net (there is no water any more)
+  if (P.pos.y < -20) spawnEnt(P);         // safety net
 }
 
 // ---------------------------------------------------------------- bots (offline)
@@ -981,7 +1033,7 @@ function onSnap(m) {
     if (!r.alive && s.a) { r.pos.copy(r.target); r.char.deadT = 0; }
     r.alive = s.a; r.hp = s.hp; r.kills = s.kl; r.deaths = s.d;
     r.tyaw = s.yaw; r.pitch = s.pi; r.weapon = weaponInfo(s.w) ? s.w : 'frost'; r.onGround = Math.abs(r.vel.y) < 0.5;
-    r.sliding = s.sl ? 0.2 : 0;
+    r.sliding = s.sl ? 0.2 : 0; r.kickT = s.k ? 0.15 : 0;
     if (s.g && r.alive) {
       const pt = new V3().fromArray(s.g);
       if (!r.grapple || r.grapple.point.distanceTo(pt) > 0.5) r.grapple = { point: pt, shoot: 0, dist0: Math.max(1, pt.distanceTo(r.target)) };
@@ -1002,7 +1054,7 @@ function netSend(dt) {
   netSendT -= dt; if (netSendT > 0) return; netSendT = 0.05;
   room.send('st', {
     x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, w: P.weapon,
-    g: P.grapple ? P.grapple.point.toArray() : null, k: false, sc: P.scoped, sl: P.sliding > 0,
+    g: P.grapple ? P.grapple.point.toArray() : null, k: P.kickT > 0, sc: P.scoped, sl: P.sliding > 0,
   });
 }
 
@@ -1197,7 +1249,7 @@ function updateHud(dt) {
   // grapple target marker (shows exactly where the hook will land, including auto-aim)
   hookScanT -= dt;
   const gReady = P.grappleCd <= 0 && !P.grapple && P.alive;
-  if (hookScanT <= 0) { hookScanT = 1 / 20; hookTarget = gReady && state === 'playing' ? findHookTarget() : null; aimOnEnemy = false;
+  if (hookScanT <= 0) { hookScanT = 1 / 14; hookTarget = gReady && state === 'playing' ? findHookTarget() : null; aimOnEnemy = false;
     if (P.alive && isSniper(P.weapon)) { const h = shootRay(camera.position, camFwd(), 600, P.scoped ? 0.12 : 0.2); aimOnEnemy = !!(h && h.ent); } }
   const mk = $('hookmk');
   if (hookTarget && gReady) {
@@ -1227,7 +1279,8 @@ function updateHud(dt) {
 function updateCamera(dt) {
   const sp = P.vel.length();
   const target = P.scoped ? 16 : save.fov + clamp((sp - 12) * 0.45, 0, 16) + (P.sliding > 0 ? 6 : 0);
-  camera.fov += (target - camera.fov) * Math.min(1, 10 * dt); camera.updateProjectionMatrix();
+  vm.fovKick = Math.max(0, (vm.fovKick || 0) - dt * 18);
+  camera.fov += (target - camera.fov) * Math.min(1, 10 * dt); camera.fov += vm.fovKick * Math.min(1, 30 * dt); camera.updateProjectionMatrix();
   const eyeH = P.sliding > 0 ? 1.0 : EYE;
   P.eyeH = (P.eyeH ?? EYE) + (eyeH - (P.eyeH ?? EYE)) * Math.min(1, 12 * dt);
   if (P.alive) camera.position.set(P.pos.x, P.pos.y + P.eyeH, P.pos.z);
@@ -1278,7 +1331,14 @@ function updateViewmodel(dt, t) {
   pos.z += vm.recoil * 0.09; rot.x += vm.recoil * 0.2; rot.z += vm.recoil * 0.04;
   // sprint pose
   pos.x -= vm.sprint * 0.04; pos.y -= vm.sprint * 0.05; rot.z += vm.sprint * 0.38; rot.y += vm.sprint * 0.5; rot.x -= vm.sprint * 0.18;
+  // strafe tilt + vertical lag (the weapon trails behind the body's motion)
+  const latV = P.vel.x * Math.cos(P.yaw) - P.vel.z * Math.sin(P.yaw);
+  vm.lat = (vm.lat || 0) + (clamp(latV / 10, -1, 1) - (vm.lat || 0)) * Math.min(1, 8 * dt);
+  vm.vy = (vm.vy || 0) + (clamp(P.vel.y / 20, -1, 1) - (vm.vy || 0)) * Math.min(1, 6 * dt);
+  rot.z -= vm.lat * 0.09 * (1 - vm.ads * 0.8); pos.x -= vm.lat * 0.012 * (1 - vm.ads);
+  pos.y -= vm.vy * 0.03 * (1 - vm.ads); rot.x -= vm.vy * 0.05 * (1 - vm.ads);
   if (!P.onGround && !P.grapple) { pos.y += 0.02; rot.x += 0.06; }
+  if (vm.kickExt) { pos.y -= vm.kickExt * 0.12; pos.x += vm.kickExt * 0.06; rot.z -= vm.kickExt * 0.35; }   // arms brace out for the kick
   if (P.grapple) { rot.z -= 0.12; pos.x += 0.02; }
   if (P.sliding > 0) { pos.y -= 0.04; rot.z += 0.3; }
   if (vm.boltT < 1) { const b = bump(vm.boltT, 0.05, 0.95); rot.z += b * 0.3; pos.x -= b * 0.03; rot.x += b * 0.06; pos.y += b * 0.01; }
@@ -1357,7 +1417,12 @@ function updateViewmodel(dt, t) {
   const g = P.grapple ? 1 : vm.hookT;
   if (g > 0) { const k2 = smooth(Math.min(1, g)); lh.lerp(TUNE.handLfire, k2); le.lerp(TUNE.elbowLfire, k2); }
   lh.z -= vm.punch * 0.05; lh.y += vm.punch * 0.015;
+  if (P.grapple && P.grapple.shoot >= 1) {         // reeling: the arm is yanked forward and trembles with tension
+    const ten = Math.min(1, P.grapple.t * 4);
+    lh.z -= 0.03 * ten; lh.x += Math.sin(t * 47) * 0.003 * ten; lh.y += Math.cos(t * 53) * 0.003 * ten;
+  }
   lh.x += vm.sprint * 0.02; lh.y -= vm.sprint * 0.03;
+  if (vm.kickExt) { lh.x -= vm.kickExt * 0.1; lh.y -= vm.kickExt * 0.06; }
   lh.y += Math.sin(vm.bob + 1.2) * 0.008 * k * amp;
   if (vm.reloadT < 1 && parts) {
     const fetch = smooth(seg(vm.reloadT, 0.25, 0.42)) - smooth(seg(vm.reloadT, 0.62, 0.78));
@@ -1365,7 +1430,7 @@ function updateViewmodel(dt, t) {
     lh.lerp(magW.add(new V3(-0.03, -0.07, 0.02)), fetch); le.lerp(new V3(-0.2, -0.55, -0.15), fetch);
   }
   placeArm(vm.armL, lh, le, TUNE.twistL);
-  vm.armL.userData.setCurl(P.grapple ? 0.1 : TUNE.curlL, 0.3);
+  vm.armL.userData.setCurl(TUNE.curlL - vm.punch * 0.6, 0.8);
   // launcher details
   const L = vm.launcher.userData, reeling = P.grapple && P.grapple.shoot >= 1, out = !!P.grapple || missT > 0;
   L.hook.visible = !out;
@@ -1375,6 +1440,26 @@ function updateViewmodel(dt, t) {
   L.coils.forEach((c, i) => { c.scale.setScalar(1 + (reeling ? Math.sin(t * 30 - i) * 0.12 : vm.punch * 0.25)); });
   L.tipGlow.material.opacity = P.grappleCd <= 0 ? 0.9 : 0.25;
   L.tipGlow.scale.setScalar(0.07 + vm.punch * 0.1);
+
+  // --- wall kick: the leg swings up into view and the sole plants on the wall
+  vm.kickT = Math.max(0, (vm.kickT || 0) - dt / 0.5);
+  if (vm.kickT > 0 && vm.kickN && P.alive) {
+    const tk = 1 - vm.kickT;
+    const ext = tk < 0.28 ? backOut(tk / 0.28) : 1 - smooth(seg(tk, 0.5, 1));
+    const wl = vm.kickN.clone().negate().applyQuaternion(camera.quaternion.clone().invert());
+    if (wl.z > 0.35) wl.set(0, -0.2, -1);                    // wall behind us: kick forward anyway
+    wl.lerp(new V3(-0.05, -0.12, -1), 0.6); wl.y = Math.min(wl.y, -0.08); wl.normalize();   // keep the leg on screen
+    const kickDir = new V3(0.05, -1, 0).lerp(wl, ext).normalize();
+    const knee = new V3(0.05, -0.95, 0.05).lerp(new V3(-0.02, -0.3, -0.16), Math.min(1, ext * 1.2));
+    vm.leg.visible = true;
+    qA.setFromUnitVectors(DOWN, kickDir);
+    vm.leg.quaternion.copy(qA); vm.leg.position.copy(knee);
+    // keep the toes pointing up (sole flat against the wall)
+    const toes = new V3(0, 0, -1).applyQuaternion(qA), want = new V3(0, 1, 0).addScaledVector(kickDir, -kickDir.y).normalize();
+    const ang = Math.atan2(new V3().crossVectors(toes, want).dot(kickDir), toes.dot(want));
+    vm.leg.quaternion.multiply(qB.setFromAxisAngle(DOWN, ang));
+    vm.kickExt = ext;
+  } else { vm.leg.visible = false; vm.kickExt = 0; }
 
   // --- muzzle flash
   vm.flashT = (vm.flashT || 0) - dt;
@@ -1481,7 +1566,14 @@ async function boot() {
 }
 let menuChar = null;
 window.__hss = { P, get bots() { return bots; }, get remotes() { return remotes; }, get state() { return state; }, attack: () => attack(), vm, scene, camera, TUNE,
-  get menuChar() { return menuChar; }, fireGrapple, setWeapon, get hookTarget() { return hookTarget; }, save,
+  get menuChar() { return menuChar; }, fireGrapple, setWeapon, wallKick,
+  // debug: render the viewmodel scene from an arbitrary camera (in camera space)
+  vmShot(px, py, pz, lx, ly, lz, w = 640, h = 360) {
+    const c = new THREE.PerspectiveCamera(40, w / h, 0.01, 10); c.position.set(px, py, pz); c.lookAt(lx, ly, lz);
+    const ow = innerWidth, oh = innerHeight; renderer.setPixelRatio(1); renderer.setSize(w, h, false);
+    renderer.setClearColor(0x8899aa, 1); renderer.clear(); renderer.render(vmScene, c);
+    const url = renderer.domElement.toDataURL('image/png'); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(ow, oh); return url;
+  }, get hookTarget() { return hookTarget; }, save,
   shot(w = 1600, h = 900) {
     const ow = innerWidth, oh = innerHeight;
     renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = vmCam.aspect = w / h; camera.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
@@ -1521,6 +1613,7 @@ function loop() {
   if (menuChar && state !== 'menu' && state !== 'loading') menuChar.char.g.visible = false;
   for (const e of allEnts()) if (e !== P) animBody(e, dt);
   if (inGame) { updateCamera(dt); updateViewmodel(dt, t); }
+  if (CITYDATA.water) { const o = CITYDATA.water.material.map.offset; o.x = (t * 0.004) % 1; o.y = (t * 0.0025) % 1; }
   updateRopes(dt, t); updateFx(dt, t);
   if (inGame) updateHud(dt);
   renderer.setClearColor(0xbfe3ff, 1);

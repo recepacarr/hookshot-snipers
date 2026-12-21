@@ -152,7 +152,7 @@ export function animateCharacter(c, st) {
   const melee = st.weapon === 'knife';
   // torso
   let rootX = 0, rootZ = 0;
-  if (st.kicking) rootX = -0.45; else if (st.sliding) rootX = -0.7; else if (st.onGround) rootX = 0.08 * run;
+  if (st.kicking) rootX = -0.45; else if (st.sliding) rootX = -0.7; else if (st.grapple && !st.onGround) rootX = 0.35; else if (st.onGround) rootX = 0.14 * run;
   lerpA(j.root, rootX, Math.sin(c.phase) * 0.08 * run, rootZ, k);
   lerpA(j.neck, p * 0.6 - rootX * 0.5, 0, 0, k);
 
@@ -163,6 +163,10 @@ export function animateCharacter(c, st) {
   } else if (st.sliding) {
     lerpA(j.hipR, 1.3, 0, 0, k); lerpA(j.kneeR, -0.2, 0, 0, k);
     lerpA(j.hipL, 0.6, 0, 0, k); lerpA(j.kneeL, -1.4, 0, 0, k);
+  } else if (st.grapple && !st.onGround) {        // flying on the rope: legs trail behind, slight swing
+    const s2 = Math.sin(performance.now() / 180);
+    lerpA(j.hipL, -0.35 + s2 * 0.15, 0, 0.08, k); lerpA(j.kneeL, -0.7, 0, 0, k);
+    lerpA(j.hipR, -0.15 - s2 * 0.15, 0, -0.08, k); lerpA(j.kneeR, -1.0, 0, 0, k);
   } else if (!st.onGround) {
     const tuck = st.vy > 0 ? 1 : 0.5;
     lerpA(j.hipL, 0.9 * tuck, 0, 0, k); lerpA(j.kneeL, -1.3 * tuck, 0, 0, k);
