@@ -594,10 +594,10 @@ function rayEnt(o, d, e, maxT, assist) {
   };
   // the head always wins when the ray touches it (the aim-assisted body capsule is fat and would
   // otherwise be hit first, which is why headshots never registered)
-  const head = test(1.64, 1.74, 0.27 + as * 0.15);
+  const head = test(1.58, 1.84, 0.31 + as * 0.3);   // bigger head box: headshots are easier to land
   const body = test(0.62, 1.32, 0.34 + as);
   const leg = test(0.1, 0.6, 0.26 + as * 0.6);
-  if (head < Infinity && head < Math.min(body, leg) + 0.8) return { t: head, part: 'head' };
+  if (head < Infinity && head < Math.min(body, leg) + 1.2) return { t: head, part: 'head' };
   if (body === Infinity && leg === Infinity) return null;
   // an exact (un-assisted) hit decides between body and legs; otherwise the nearer fat capsule
   if (test(0.8, 1.3, 0.3) < Infinity) return { t: body, part: 'body' };
@@ -628,9 +628,9 @@ function fireSniper() {
   P.ammo--; P.fireCd = W.cd; vm.inspectT = 1;
   const dir = camFwd();
   const aimed = P.scoped || vm.ads > 0.6;
-  if (!aimed) { const sp = 0.012 + Math.min(0.03, Math.hypot(P.vel.x, P.vel.z) * 0.0016) + (P.onGround ? 0 : 0.01); dir.add(new V3(rand(-sp, sp), rand(-sp, sp), rand(-sp, sp))).normalize(); }
+  // no random spread: the bullet always goes exactly where the crosshair points (scoped or not)
   const from = camera.position.clone();
-  const hit = shootRay(from, dir, 600, aimed ? 0.17 : 0.3);
+  const hit = shootRay(from, dir, 600, aimed ? 0.17 : 0.24);
   const end = hit ? hit.point.clone() : from.clone().addScaledVector(dir, 600);
   const muzzle = P.scoped ? camera.localToWorld(new V3(0, -0.12, -0.5)) : vmScreenToWorld(vmGun(P.weapon).userData.parts.muzzle, 0.9);
   tracer(muzzle, end, W.tracer); sfx(P.weapon, 1);
@@ -1321,7 +1321,7 @@ function updateHud(dt) {
   $('scope').style.setProperty('--sc', wc);
   // crosshair: dynamic spread
   const hs = Math.hypot(P.vel.x, P.vel.z);
-  const gap = isKnife(P.weapon) ? 10 : (vm.ads > 0.6 ? 3 : 7 + Math.min(14, hs * 0.7) + (P.onGround ? 0 : 6)) + vm.recoil * 30;
+  const gap = isKnife(P.weapon) ? 10 : (vm.ads > 0.6 ? 3 : 5 + Math.min(3, hs * 0.15)) + vm.recoil * 30;   // tight: there is no spread
   $('cross').style.setProperty('--g', gap.toFixed(1) + 'px');
   $('cross').style.display = P.scoped || !P.alive ? 'none' : 'block';
   // grapple target marker (shows exactly where the hook will land, including auto-aim)
