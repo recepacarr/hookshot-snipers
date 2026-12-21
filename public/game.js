@@ -131,6 +131,8 @@ function sfx(type, vol = 1) {
     case 'land': noise(out, t, 0.14, 500, 'lowpass', 0.9, 150); tone(out, t, 110, 45, 0.15, 'sine', 0.5); noise(out, t + 0.02, 0.1, 2500, 'bandpass', 0.12); break;
     case 'wallkick': noise(out, t, 0.12, 700, 'lowpass', 1.2); tone(out, t, 140, 55, 0.18, 'sine', 0.9); noise(out, t + 0.03, 0.25, 2500, 'bandpass', 0.3, 900); break;
     case 'slide': noise(out, t, 0.5, 900, 'bandpass', 0.35, 400); break;
+    case 'start': noise(out, t, 0.7, 300, 'bandpass', 0.6, 6000, 1.5); tone(out, t + 0.45, 110, 38, 0.9, 'sine', 1); noise(out, t + 0.45, 1.2, 4000, 'lowpass', 0.5, 200); tone(out, t + 0.45, 440, 440, 0.8, 'sawtooth', 0.04); tone(out, t + 0.45, 659, 659, 0.8, 'sawtooth', 0.03); { const v = AC.createGain(); v.gain.value = 1; v.connect(sfxVerb); noise(v, t + 0.45, 1, 2000, 'lowpass', 0.5, 300); } break;
+    case 'heart': tone(out, t, 70, 40, 0.14, 'sine', 0.9); tone(out, t + 0.17, 62, 38, 0.16, 'sine', 0.7); break;
     case 'equip': noise(out, t, 0.08, 1200, 'bandpass', 0.35, 2600); noise(out, t + 0.14, 0.03, 3500, 'bandpass', 0.6, 0, 3); tone(out, t + 0.14, 2100, 1900, 0.04, 'square', 0.06); break;
     case 'buy': tone(out, t, 880, 880, 0.08, 'triangle', 0.4); tone(out, t + 0.08, 1320, 1320, 0.15, 'triangle', 0.4); break;
     case 'coin': tone(out, t, 1568, 1568, 0.05, 'square', 0.12); tone(out, t + 0.05, 2093, 2093, 0.12, 'square', 0.12); break;
@@ -774,6 +776,7 @@ function announceKill(killerName, victimName, weapon, head, killerIsMe, victimIs
   feed(`${kn}${WICON[weapon] || '💥'}${head ? ' 💀' : ''} ${esc(victimName)}`, killerIsMe || victimIsMe);
   if (killerIsMe && !victimIsMe) {
     const c = head ? 15 : 10; session.kills++; if (head) session.heads++;
+    save.tk = (save.tk || 0) + 1; if (head) save.th = (save.th || 0) + 1;
     session.coins += c; save.coins += c; persist(); refreshCoins();
     P.streak++; const t = now(); P.multi = t - P.multiT < 4.5 ? P.multi + 1 : 1; P.multiT = t;
     killBanner(victimName, head, c);
@@ -1118,7 +1121,10 @@ function netSend(dt) {
 // ---------------------------------------------------------------- screens / flow
 const SCREENS = ['menu', 'shop', 'settings', 'help', 'pause', 'end'];
 function show(id) { for (const s of SCREENS) $(s).classList.toggle('hidden', s !== id); }
-function refreshCoins() { for (const id of ['coins', 'coins2', 'coins3']) if ($(id)) $(id).textContent = save.coins.toLocaleString('tr-TR'); }
+function refreshCoins() {
+  for (const id of ['coins', 'coins2', 'coins3']) if ($(id)) $(id).textContent = save.coins.toLocaleString('tr-TR');
+  if ($('st-kills')) { $('st-kills').textContent = (save.tk || 0).toLocaleString('tr-TR'); $('st-heads').textContent = (save.th || 0).toLocaleString('tr-TR'); }
+}
 let ICONS = {};
 function icon(id, w = 220, h = 80) {
   const k = id + w;
@@ -1199,8 +1205,13 @@ function resetHud() {
   $('hud').classList.remove('hidden'); $('feed').innerHTML = ''; $('center').innerHTML = '';
   session = { kills: 0, heads: 0, coins: 0 }; P.streak = 0; P.multi = 0; refreshSlots(); refreshCoins();
 }
+// quick fade-from-black between menu and match
+function curtain() {
+  const el = $('fade'); el.style.transition = 'none'; el.classList.add('on'); void el.offsetWidth; el.style.transition = '';
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('on')));
+}
 function enterMatch() {
-  resetHud(); show(null); state = 'playing'; P.weapon = null; setWeapon(save.lo.a); lock();
+  curtain(); resetHud(); show(null); state = 'playing'; P.weapon = null; setWeapon(save.lo.a); lock();
   if (music) music.play('game');
 }
 function startOffline() {
@@ -1226,6 +1237,7 @@ function quitToMenu() {
   for (const r of remotes.values()) removeBody(r); remotes.clear();
   for (const b of bots) removeBody(b); bots = [];
   P.grapple = null; P.rope.hide();
+  curtain(); menuIntroT = 0.35;
   state = 'menu'; $('hud').classList.add('hidden'); refreshCoins(); show('menu');
   if (music) music.play('menu');
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1281,6 +1293,7 @@ function refreshSlots() {
 }
 function fmtTime(s) { s = Math.max(0, Math.ceil(s)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
 let chipsT = 0;
+let heartT = 0;
 function updateHud(dt) {
   $('timer').textContent = fmtTime(ONLINE ? serverTime : matchT);
   const board = currentBoard();
@@ -1297,6 +1310,10 @@ function updateHud(dt) {
   const hp = Math.max(0, Math.round(P.hp));
   $('hpnum').textContent = hp; $('hpbar').style.width = hp + '%';
   $('hpbar').className = hp > 50 ? '' : hp > 25 ? 'mid' : 'low';
+  // low health: pulsing red edges + heartbeat
+  const low = P.alive && hp > 0 && hp <= 35 && state === 'playing';
+  $('lowhp').style.opacity = low ? (0.45 + 0.35 * Math.max(0, Math.sin(now() * 7.5))) * (1 - hp / 50) * 1.6 : 0;
+  if (low) { heartT -= dt; if (heartT <= 0) { heartT = 0.85; sfx('heart', 0.9); } } else heartT = 0;
   $('ammotxt').innerHTML = isKnife(P.weapon) ? '∞' : P.reloadT > 0 ? '<small>DOLDURULUYOR</small>' : `${P.ammo}<small>/${SNIPERS[P.weapon].mag}</small>`;
   $('h-slide').classList.toggle('cd', P.slideCd > 0);
   $('scope').classList.toggle('on', P.scoped && P.alive);
@@ -1614,16 +1631,45 @@ function updateRopes(dt, t) {
   }
 }
 
+// ---------------------------------------------------------------- studio intro (Mardinli Games)
+let introPhase = 0, introLoaded = false;
+const introEl = $('intro');
+function introTitle() {
+  if (introPhase >= 2) return;
+  introPhase = 2; introT0 = performance.now(); introEl.classList.add('p1', 'p2');
+}
+function introReady() {
+  introLoaded = true; $('i-load').textContent = 'Hazır!'; introEl.classList.add('ready');
+}
+function introClose() {
+  introOpen = false; introPhase = 3; menuIntroT = 0;
+  initAudio(); sfx('start', 1); if (music) music.play('menu');
+  introEl.classList.add('out'); setTimeout(() => introEl.remove(), 950);
+  show('menu');
+}
+introEl.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  initAudio();
+  if (introPhase < 2) introTitle();
+  else if (introLoaded && introPhase === 2 && performance.now() - introT0 > 700) introClose();
+});
+addEventListener('keydown', (e) => { if (!introOpen) return; if (introPhase < 2) introTitle(); else if (introLoaded && (e.code === 'Enter' || e.code === 'Space')) introClose(); });
+let introT0 = performance.now();
+requestAnimationFrame(() => { introEl.classList.add('p1'); introPhase = 1; });
+setTimeout(() => { if (introPhase < 2) introTitle(); }, 3400);
+show(null);
+
 // ---------------------------------------------------------------- boot + loop
 async function boot() {
   $('loading').textContent = 'Karakter yükleniyor…';
   try {
     await loadCharacter('models/character.glb');
-  } catch (e) { console.error(e); $('loading').textContent = 'Karakter yüklenemedi: ' + e.message; return; }
+  } catch (e) { console.error(e); $('loading').textContent = 'Karakter yüklenemedi: ' + e.message; $('i-load').textContent = 'Yüklenemedi: ' + e.message; return; }
   P.rope = new Rope(beamColor(), 4, beamFx());
   setupViewmodel(); applyBeam();
   ICONS.ready = true;
   $('loading').textContent = ''; $('btn-online').disabled = false; $('btn-bots').disabled = false;
+  introReady();
   state = 'menu';
   menuChar = new Ent('');
   menuChar.char = createCharacter(menuChar, {}); scene.add(menuChar.char.g);
@@ -1631,7 +1677,9 @@ async function boot() {
   menuChar.pos.set(-2.5, 0.55, 9.5);
   menuChar.char.g.position.copy(menuChar.pos);
 }
-let menuChar = null;
+let menuChar = null, menuIntroT = 0, introOpen = true;
+const menuMouse = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('mousemove', (e) => { menuMouse.tx = e.clientX / innerWidth * 2 - 1; menuMouse.ty = e.clientY / innerHeight * 2 - 1; });
 window.__hss = { P, get bots() { return bots; }, get remotes() { return remotes; }, get state() { return state; }, attack: () => attack(), vm, scene, camera, TUNE,
   get menuChar() { return menuChar; }, fireGrapple, setWeapon, wallKick,
   // debug: render the viewmodel scene from an arbitrary camera (in camera space)
@@ -1672,8 +1720,13 @@ function loop() {
       menuChar.char.g.visible = true; menuChar.char.g.rotation.y = Math.PI * 0.85 + Math.sin(t * 0.4) * 0.35;
       animateCharacter(menuChar.char, { dt, speed: 0, onGround: true, vy: 0, pitch: Math.sin(t * 0.7) * 0.08, grapple: false, kicking: false, sliding: false, alive: true, weapon: 'frost' });
       const c = menuChar.pos, sw = Math.sin(t * 0.25) * 0.5;
-      camera.position.set(c.x - 1.3 + sw, c.y + 1.55, c.z + 3.1);
-      camera.lookAt(c.x - 1.15, c.y + 1.15, c.z);
+      // dolly in from a high wide shot after the intro, plus a little mouse parallax
+      if (!introOpen) menuIntroT = Math.min(1, menuIntroT + dt / 2.2);
+      const k = 1 - Math.pow(1 - menuIntroT, 3);
+      menuMouse.x += (menuMouse.tx - menuMouse.x) * Math.min(1, dt * 4); menuMouse.y += (menuMouse.ty - menuMouse.y) * Math.min(1, dt * 4);
+      camera.position.set(c.x - 1.3 + sw + (1 - k) * 6 + menuMouse.x * 0.35, c.y + 1.55 + (1 - k) * 9 - menuMouse.y * 0.2, c.z + 3.1 + (1 - k) * 14);
+      camera.lookAt(c.x - 1.15 + menuMouse.x * 0.15, c.y + 1.15 + (1 - k) * 2, c.z);
+      menuChar.char.g.rotation.y += menuMouse.x * 0.25;
     } else { camera.position.set(Math.cos(a) * 140, 70, Math.sin(a) * 140); camera.lookAt(0, 10, 0); }
     sun.position.copy(camera.position).add(SUN_OFF); sun.target.position.copy(camera.position); sun.target.updateMatrixWorld();
   }

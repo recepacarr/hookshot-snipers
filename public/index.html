@@ -27,7 +27,7 @@
   <div id="dnums"></div>
   <div id="killban"></div>
   <div id="scope"><div class="ring"></div><div class="h"></div><div class="v"></div><div class="mil"></div></div>
-  <div id="dmg"></div>
+  <div id="dmg"></div><div id="lowhp"></div>
   <div id="hpwrap"><div id="hpnum">100</div><div id="hpbox"><div id="hpbar"></div></div></div>
   <div id="ammo"><span id="ammotxt">5<small>/∞</small></span></div>
   <div id="hints">
@@ -41,25 +41,79 @@
   <div id="board" class="hidden"></div>
 </div>
 
-<div id="menu" class="screen">
-  <h1>HOOKSHOT<span>SNIPERS</span></h1>
-  <p class="sub">Kancayla uç · Çatılardan nişan al · Tek atış</p>
-  <input id="name" maxlength="16" placeholder="Oyuncu adı">
-  <div class="btns">
-    <button id="btn-online" class="big" disabled>🌐 ONLINE OYNA</button>
-    <button id="btn-bots" class="big alt" disabled>🤖 BOTLARLA OYNA</button>
+<!-- studio intro: Mardinli Games -->
+<div id="intro">
+  <div class="i-bg"></div>
+  <div class="i-grain"></div>
+  <div class="i-studio">
+    <svg class="i-emblem" viewBox="0 0 200 200" aria-hidden="true">
+      <defs>
+        <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d48a"/><stop offset="1" stop-color="#c7883b"/></linearGradient>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a3c"/><stop offset="1" stop-color="#7a2a7a"/></linearGradient>
+        <clipPath id="archClip"><path d="M58 168 V96 A42 42 0 0 1 142 96 V168 Z"/></clipPath>
+      </defs>
+      <circle class="e-ring" cx="100" cy="100" r="92" fill="none" stroke="url(#stone)" stroke-width="5"/>
+      <circle class="e-ring2" cx="100" cy="100" r="80" fill="none" stroke="#f6d48a" stroke-width="1.5" stroke-dasharray="4 7" opacity=".7"/>
+      <g clip-path="url(#archClip)">
+        <rect x="50" y="40" width="100" height="140" fill="url(#sky)"/>
+        <circle class="e-sun" cx="100" cy="128" r="22" fill="#ffe7a1"/>
+        <!-- stepped old-city skyline -->
+        <path class="e-city" fill="#3a1d3f" d="M50 168 V140 h12 v-10 h10 v-14 h8 v8 h10 v-18 h6 v-8 h4 v8 h6 v18 h10 v-12 h10 v16 h8 v10 h10 v22 Z"/>
+      </g>
+      <path class="e-arch" d="M58 168 V96 A42 42 0 0 1 142 96 V168" fill="none" stroke="url(#stone)" stroke-width="9" stroke-linejoin="round"/>
+      <path class="e-key" d="M92 50 h16 l-3 12 h-10 Z" fill="#f6d48a"/>
+      <rect x="44" y="166" width="112" height="9" rx="2" fill="url(#stone)"/>
+      <!-- crossed hook + crosshair mark -->
+      <g class="e-hook" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round">
+        <circle cx="100" cy="128" r="9"/><path d="M100 112 v6 M100 138 v6 M84 128 h6 M110 128 h6"/>
+      </g>
+    </svg>
+    <div class="i-name"><span>M</span><span>A</span><span>R</span><span>D</span><span>İ</span><span>N</span><span>L</span><span>İ</span></div>
+    <div class="i-games">G A M E S</div>
+    <div class="i-pres">sunar</div>
   </div>
-  <div class="btns">
-    <button id="btn-shop">🛒 Mağaza</button>
-    <button id="btn-settings">⚙️ Ayarlar</button>
-    <button id="btn-help">❓ Kontroller</button>
+  <div class="i-title">
+    <div class="t-hook">🪝</div>
+    <div class="t-main">HOOKSHOT</div>
+    <div class="t-sub">SNIPERS</div>
   </div>
-  <div class="coins">🪙 <b id="coins">0</b></div>
-  <div id="loading"></div>
-  <div id="netstat"></div>
-  <div class="credit">Karakter modeli: “Roblox - Roblox”, Назар Окружко (Sketchfab), CC BY 4.0</div>
+  <div class="i-press"><b>BAŞLAMAK İÇİN TIKLA</b><small id="i-load">Yükleniyor…</small></div>
+  <div class="i-skip">Geç ›</div>
+  <div class="i-flash"></div>
 </div>
 
+<div id="menu" class="screen">
+  <div class="m-vignette"></div>
+  <div class="m-streaks"><i></i><i></i><i></i></div>
+  <div class="m-panel">
+    <div class="m-logo">
+      <div class="m-brand">MARDİNLİ GAMES</div>
+      <h1>HOOKSHOT<span>SNIPERS</span></h1>
+      <p class="sub">Kancayla uç · Çatılardan nişan al · Tek atış</p>
+    </div>
+    <div class="m-card">
+      <div class="m-avatar">🎯</div>
+      <div class="m-who">
+        <input id="name" maxlength="16" placeholder="Oyuncu adı" autocomplete="off" spellcheck="false">
+        <div class="m-stats"><span>🪙 <b id="coins">0</b></span><span>💀 <b id="st-heads">0</b> HS</span><span>✖ <b id="st-kills">0</b> leş</span></div>
+      </div>
+    </div>
+    <div class="m-main">
+      <button id="btn-online" class="big" disabled><i>🌐</i><span>ONLINE OYNA<small>Gerçek oyunculara karşı</small></span></button>
+      <button id="btn-bots" class="big alt" disabled><i>🤖</i><span>BOTLARLA OYNA<small>Antrenman · çevrimdışı</small></span></button>
+    </div>
+    <div class="m-row">
+      <button id="btn-shop"><i>🛒</i>Mağaza</button>
+      <button id="btn-settings"><i>⚙️</i>Ayarlar</button>
+      <button id="btn-help"><i>❓</i>Kontroller</button>
+    </div>
+    <div id="loading"></div>
+    <div id="netstat"></div>
+  </div>
+  <div class="m-foot"><b>© 2026 MARDİNLİ GAMES</b><span>v1.4</span><span class="credit">Karakter modeli: “Roblox - Roblox”, Назар Окружко (Sketchfab), CC BY 4.0</span></div>
+</div>
+
+<div id="fade"></div>
 <div id="shop" class="screen hidden">
   <h2>MAĞAZA <span class="coins">🪙 <b id="coins2">0</b></span></h2>
   <div class="tabs"><button class="tab on" data-tab="snipers">🎯 SNAYPER</button><button class="tab" data-tab="knives">🔪 BIÇAK</button><button class="tab" data-tab="beams">🪝 KANCA IŞINI</button></div>
