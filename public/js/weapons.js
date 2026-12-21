@@ -566,8 +566,10 @@ export const FLASH_TEX = flashTex;
 export function muzzleFlash() { const s = sprite(flashTex, 0xffffff, 0.3); s.visible = false; return s; }
 
 // ------------------------------------------------------------------ HUD / shop icons
+let ENV = null;
+export function setEnv(t) { ENV = t; }
 export function renderIcon(renderer, obj, w = 220, h = 80, rotY = -Math.PI / 2) {
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(); scene.environment = ENV; scene.environmentIntensity = 0.8;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2));
   const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(1, 2, 2); scene.add(dl);
   const o = obj.clone(true); o.rotation.y = rotY; scene.add(o);

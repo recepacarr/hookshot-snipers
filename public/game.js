@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { buildCity, addSky, rayBoxes } from './js/city.js';
 import { loadCharacter, createCharacter, animateCharacter, charColors } from './js/character.js';
 import { SNIPERS, KNIVES, isSniper, isKnife, weaponInfo, buildSniper, buildKnife, buildLauncher, buildHookHead, buildArm,
-  Particles, muzzleFlash, renderIcon, GLOW_TEX, RING_TEX } from './js/weapons.js';
+  Particles, muzzleFlash, renderIcon, GLOW_TEX, RING_TEX, setEnv } from './js/weapons.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Music } from './js/music.js';
 
 const V3 = THREE.Vector3;
@@ -22,6 +23,8 @@ const BEAMS = [
   { name: 'Zehir', color: 0x7dff5a, price: 150 }, { name: 'Mor', color: 0xa86bff, price: 200 },
   { name: 'Altın', color: 0xffd24a, price: 250 }, { name: 'Kızıl', color: 0xff4545, price: 300 },
   { name: 'Beyaz', color: 0xffffff, price: 400 },
+  { name: 'Plazma', color: 0x6a5cff, price: 600, fx: 2 }, { name: 'Gökkuşağı', color: 0xff4fd8, price: 900, fx: 1 },
+  { name: 'Galaksi', color: 0xb06bff, price: 1200, fx: 3 },
 ];
 const SNIPER_IDS = Object.keys(SNIPERS), KNIFE_IDS = Object.keys(KNIVES);
 const save = Object.assign({ coins: 0, owned: [0], beam: 0, sens: 1, bots: 7, diff: 1, vol: 0.6, music: 0.45, fov: 85, name: '',
@@ -33,6 +36,7 @@ if (save.lo.b && !save.guns.includes(save.lo.b)) save.lo.b = null;
 if (!save.knives.includes(save.lo.k)) save.lo.k = 'knife';
 const persist = () => localStorage.setItem('hss_save2', JSON.stringify(save));
 const beamColor = (i = save.beam) => (BEAMS[i] || BEAMS[0]).color;
+const beamFx = (i = save.beam) => (BEAMS[i] || BEAMS[0]).fx || 0;
 const loadout = () => [save.lo.a, save.lo.b, save.lo.k].filter(Boolean);
 
 // ---------------------------------------------------------------- audio
@@ -128,7 +132,10 @@ addSky(scene);
 
 const vmScene = new THREE.Scene();
 const vmCam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.01, 10);
-vmScene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.9));
+vmScene.add(new THREE.HemisphereLight(0xffffff, 0x556070, 1.3));
+// reflections for weapons, arms and shop icons (makes the skins read as real metal / glass / paint)
+const ENV_TEX = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+vmScene.environment = ENV_TEX; vmScene.environmentIntensity = 0.75; setEnv(ENV_TEX);
 const vmSun = new THREE.DirectionalLight(0xffffff, 2.2); vmSun.position.set(1.5, 2, 1); vmScene.add(vmSun);
 const vmFlashLight = new THREE.PointLight(0xffc080, 0, 3); vmScene.add(vmFlashLight);
 
@@ -211,16 +218,23 @@ function losClear(a, b) {
 
 // ---------------------------------------------------------------- beams + ropes
 const BEAM_GEO = new THREE.CylinderGeometry(1, 0.28, 1, 12, 1, true).translate(0, 0.5, 0);
-function beamMaterial(color) {
+function beamMaterial(color, fx = 0) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    uniforms: { color: { value: new THREE.Color(color) }, time: { value: 0 }, len: { value: 1 }, opacity: { value: 1 } },
+    uniforms: { color: { value: new THREE.Color(color) }, time: { value: 0 }, len: { value: 1 }, opacity: { value: 1 }, fx: { value: fx } },
     vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
       void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 color; uniform float time; uniform float len; uniform float opacity; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    fragmentShader: `uniform vec3 color; uniform float time; uniform float len; uniform float opacity; uniform float fx; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      vec3 hsv(float h){ vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return k; }
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float core = pow(f, 3.0);
         float pulse = 0.7 + 0.3 * sin(vUv.y * len * 1.6 - time * 38.0);
-        vec3 c = mix(color, vec3(1.0), core * 0.85) * (0.7 + 0.6 * pulse);
+        vec3 base = color;
+        if (fx > 0.5 && fx < 1.5) base = hsv(fract(vUv.y * len * 0.03 - time * 0.6));                          // rainbow
+        else if (fx > 1.5 && fx < 2.5) base = mix(color, vec3(0.25, 1.0, 1.0), 0.5 + 0.5 * sin(vUv.y * len * 0.9 - time * 24.0));  // plasma
+        else if (fx > 2.5) { base = mix(vec3(0.35, 0.1, 0.8), vec3(1.0, 0.4, 0.9), 0.5 + 0.5 * sin(vUv.y * len * 0.2 - time * 3.0));  // galaxy + stars
+          vec2 g = floor(vec2(vUv.x * 12.0, vUv.y * len * 4.0 - time * 30.0)); base += step(0.93, hash(g)) * 1.5; }
+        vec3 c = mix(base, vec3(1.0), core * 0.85) * (0.7 + 0.6 * pulse);
         gl_FragColor = vec4(c, (0.25 + core * 1.2) * opacity); }`,
   });
 }
@@ -234,7 +248,7 @@ function setBeam(mesh, a, b, radius) {
 // grapple rope: a dynamic tube that whips while flying, plus a hook head and an anchor ring
 const RN = 32, RR = 6;
 class Rope {
-  constructor(color, headScale = 5) {
+  constructor(color, headScale = 5, fx = 0) {
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array((RN + 1) * RR * 3); this.nor = new Float32Array((RN + 1) * RR * 3);
     const uv = new Float32Array((RN + 1) * RR * 2), idx = [];
@@ -243,14 +257,14 @@ class Rope {
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
-    this.mesh = new THREE.Mesh(geo, beamMaterial(color)); this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh);
+    this.mesh = new THREE.Mesh(geo, beamMaterial(color, fx)); this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh);
     this.tip = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.tip.visible = false; scene.add(this.tip);
     this.head = buildHookHead(color, headScale); this.head.visible = false; scene.add(this.head);
     this.mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: RING_TEX, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     this.mark.visible = false; scene.add(this.mark);
   }
-  setColor(c) { this.mesh.material.uniforms.color.value.set(c); this.tip.material.color.set(c); this.mark.material.color.set(c); this.head.userData.glow.emissive.set(c); }
+  setColor(c, fx = 0) { this.mesh.material.uniforms.fx.value = fx; this.mesh.material.uniforms.color.value.set(c); this.tip.material.color.set(c); this.mark.material.color.set(c); this.head.userData.glow.emissive.set(c); }
   update(a, b, r0, r1, wave, t, attached, normal) {
     const d = tmpDir.copy(b).sub(a), len = d.length() || 0.001; d.divideScalar(len);
     const perp = new V3().crossVectors(d, UP); if (perp.lengthSq() < 1e-4) perp.set(1, 0, 0); perp.normalize();
@@ -374,7 +388,7 @@ vmScene.add(vm.root); vm.root.add(vm.hold);
 const TUNE = {
   hip: new V3(0.22, -0.205, -0.66), ads: new V3(0, -0.128, -0.26),
   gripR: new V3(0.016, -0.085, 0.012), elbowR: new V3(0.12, -0.16, 0.3), twistR: 1.2, curlR: 1.0,
-  handL: new V3(-0.2, -0.175, -0.5), elbowL: new V3(-0.36, -0.38, -0.08), twistL: 1.5, curlL: 1.0,
+  handL: new V3(-0.2, -0.175, -0.5), elbowL: new V3(-0.36, -0.38, -0.08), twistL: -2.4, curlL: 1.0,
   handLfire: new V3(-0.17, -0.18, -0.68), elbowLfire: new V3(-0.33, -0.37, -0.26),
   knifeHand: new V3(0.0, -0.03, 0.0), knifeElbow: new V3(0.14, -0.26, 0.38), twistK: 0,
   knifePos: new V3(0.2, -0.17, -0.45), knifeRot: new V3(0.55, 0.1, -0.25),
@@ -394,6 +408,7 @@ function setupViewmodel() {
   vm.armR = buildArm('R', cols); vm.hold.add(vm.armR);
   vm.armL = buildArm('L', cols); vm.root.add(vm.armL);
   vm.launcher = buildLauncher(beamColor()); vm.armL.add(vm.launcher);
+  vm.launcher.rotation.y = Math.PI;      // on the back of the forearm, away from the curled fingers
   // kicking leg (only shown during a wall kick); origin = knee, shin along -Y, toes toward -Z
   const leg = new THREE.Group(), pants = new THREE.MeshStandardMaterial({ color: 0x34405a, roughness: 0.85 });
   const shoe = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.55 }), sole = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.7 });
@@ -434,7 +449,8 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   keys[e.code] = false;
   // holding Space keeps you on the rope, letting go releases it
-  if (e.code === 'Space' && P.grapple && state === 'playing') releaseGrapple(P, true);
+  // (a quick tap keeps the hook attached until the next Space press)
+  if (e.code === 'Space' && P.grapple && state === 'playing' && now() - P.grapple.fireT > 0.22) releaseGrapple(P, true);
 });
 addEventListener('mousedown', (e) => {
   initAudio();
@@ -482,7 +498,7 @@ function setWeapon(w) {
 // Space: jump on the ground; in the air it fires the grapple (double-tap from the ground = jump + hook).
 // Hold Space to stay on the rope, release it to let go.
 function onSpace() {
-  if (P.grapple) return;
+  if (P.grapple) { releaseGrapple(P, true); return; }
   if (P.onGround) { P.vel.y = 11; P.jumpT = now(); sfx('jump', 0.6); if (P.sliding > 0) { P.sliding = 0; P.vel.x *= 1.12; P.vel.z *= 1.12; } }
   else fireGrapple();
 }
@@ -536,15 +552,21 @@ function rayEnt(o, d, e, maxT, assist) {
   const p = e.pos, sl = e.sliding > 0 ? 0.6 : 1;
   const dist = _a.copy(p).sub(o).length();
   const as = assist ? assist + Math.min(0.4, dist * 0.0032) : 0;
-  let best = null;
-  const test = (y0, y1, r, part) => {
+  const test = (y0, y1, r) => {
     const t = raySeg(o, d, new V3(p.x, p.y + y0 * sl, p.z), new V3(p.x, p.y + y1 * sl, p.z), r);
-    if (t < maxT && (!best || t < best.t - (part === 'head' ? 0.25 : 0))) best = { t, part };
+    return t < maxT ? t : Infinity;
   };
-  test(0.12, 0.8, 0.26 + as * 0.6, 'leg');
-  test(0.85, 1.38, 0.36 + as, 'body');
-  test(1.66, 1.66, 0.27 + as * 0.35, 'head');
-  return best;
+  // the head always wins when the ray touches it (the aim-assisted body capsule is fat and would
+  // otherwise be hit first, which is why headshots never registered)
+  const head = test(1.64, 1.74, 0.27 + as * 0.15);
+  const body = test(0.62, 1.32, 0.34 + as);
+  const leg = test(0.1, 0.6, 0.26 + as * 0.6);
+  if (head < Infinity && head < Math.min(body, leg) + 0.8) return { t: head, part: 'head' };
+  if (body === Infinity && leg === Infinity) return null;
+  // an exact (un-assisted) hit decides between body and legs; otherwise the nearer fat capsule
+  if (test(0.8, 1.3, 0.3) < Infinity) return { t: body, part: 'body' };
+  if (test(0.1, 0.62, 0.24) < Infinity) return { t: leg, part: 'leg' };
+  return body <= leg ? { t: body, part: 'body' } : { t: leg, part: 'leg' };
 }
 function shootRay(from, dir, far, assist = 0, worldOnly = false) {
   const wh = rayWorld(from, dir, far);
@@ -637,7 +659,7 @@ function fireGrapple() {
   // ledge assist: if we hooked near the top of a building, remember the roof height to vault over it
   let vault = null;
   if (h.box && h.normal && h.normal.y === 0 && h.box.max.y - h.point.y < 3.2 && h.box.max.y > 2) vault = h.box.max.y;
-  P.grapple = { point: h.point.clone(), normal: h.normal || null, ent: h.ent || null, t: 0, shoot: 0, dist0: Math.max(1, start.distanceTo(h.point)), vault, yanked: false };
+  P.grapple = { fireT: now(), point: h.point.clone(), normal: h.normal || null, ent: h.ent || null, t: 0, shoot: 0, dist0: Math.max(1, start.distanceTo(h.point)), vault, yanked: false };
   P.sliding = 0;
   if (ONLINE && room) room.send('fx', { t: 'hook' });
 }
@@ -874,7 +896,7 @@ function makeBots(n) {
     b.knife = KNIFE_IDS[Math.floor(Math.random() * KNIFE_IDS.length)];
     b.weapon = b.gun;
     attachBody(b, BOT_COLORS[i % BOT_COLORS.length]);
-    b.rope = new Rope(BEAMS[(i % (BEAMS.length - 1)) + 1].color);
+    { const bm = BEAMS[(i % (BEAMS.length - 1)) + 1]; b.rope = new Rope(bm.color, 5, bm.fx || 0); }
     b.think = 0; b.aim = 0; b.shootCd = rand(1, 3); b.travelT = rand(2, 6); b.goal = null; b.strafe = rand(0, 6); b.stuckT = 0;
     b.reaction = rand(0.9, 1.7) / save.diff;
     bots.push(b); spawnEnt(b);
@@ -1024,7 +1046,7 @@ function onSnap(m) {
     if (!r) {
       r = new Ent(s.n, { rid: s.id }); r.target = new V3(s.x, s.y, s.z); r.pos.copy(r.target);
       attachBody(r, BOT_COLORS[remotes.size % BOT_COLORS.length]);
-      r.rope = new Rope(beamColor(s.s)); r.onGround = true;
+      r.rope = new Rope(beamColor(s.s), 5, beamFx(s.s)); r.onGround = true;
       remotes.set(s.id, r);
     }
     const prev = r.target.clone();
@@ -1074,7 +1096,11 @@ function renderShop() {
   refreshCoins();
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === shopTab));
   const box = $('skins'); box.innerHTML = '';
-  const card = (html, cls = '') => { const d = document.createElement('div'); d.className = 'skin ' + cls; d.innerHTML = html; box.appendChild(d); return d; };
+  const RAR = [[0, 'common', 'SIRADAN'], [1, 'rare', 'NADİR'], [450, 'epic', 'EPİK'], [800, 'legend', 'EFSANEVİ']];
+  const card = (html, cls = '', price = 0) => {
+    const r = RAR.filter(x => price >= x[0]).pop();
+    const d = document.createElement('div'); d.className = 'skin r-' + r[1] + ' ' + cls; d.innerHTML = `<i class="rar">${r[2]}</i>` + html; box.appendChild(d); return d;
+  };
   const btn = (d, label, on, dis = false, cls = '') => { const b = document.createElement('button'); b.textContent = label; b.disabled = dis; b.className = cls; b.onclick = on; d.querySelector('.acts').appendChild(b); return b; };
   if (shopTab === 'snipers') {
     for (const id of SNIPER_IDS) {
@@ -1082,7 +1108,7 @@ function renderShop() {
       const hex = '#' + S.color.toString(16).padStart(6, '0');
       const d = card(`<img src="${icon(id)}"><b style="color:${hex}">${S.name}</b><small>${S.desc}</small>
         ${statBar('Hasar', S.body / 100)}${statBar('Hız', (1.4 - S.cd) / 0.8)}${statBar('Şarjör', S.mag / 8)}
-        <div class="price">${owned ? (slot ? `${slot}. SLOTTA` : 'SAHİPSİN') : '🪙 ' + S.price}</div><div class="acts"></div>`, slot ? 'eq' : '');
+        <div class="price">${owned ? (slot ? `${slot}. SLOTTA` : 'SAHİPSİN') : '🪙 ' + S.price}</div><div class="acts"></div>`, slot ? 'eq' : '', S.price);
       if (!owned) btn(d, 'Satın al', () => { if (save.coins < S.price) return; save.coins -= S.price; save.guns.push(id); if (!save.lo.b) save.lo.b = id; persist(); sfx('buy', 1); renderShop(); }, save.coins < S.price, 'buy');
       else {
         btn(d, '1. Slot', () => { if (save.lo.b === id) save.lo.b = save.lo.a; save.lo.a = id; persist(); renderShop(); }, slot === 1);
@@ -1095,7 +1121,7 @@ function renderShop() {
       const hex = '#' + K.color.toString(16).padStart(6, '0');
       const d = card(`<img src="${icon(id, 200, 80)}"><b style="color:${hex}">${K.name}</b><small>Yakın dövüş</small>
         ${statBar('Hasar', K.dmg / 80)}${statBar('Hız', (0.7 - K.cd) / 0.4)}
-        <div class="price">${owned ? (eq ? 'KUŞANILDI' : 'SAHİPSİN') : '🪙 ' + K.price}</div><div class="acts"></div>`, eq ? 'eq' : '');
+        <div class="price">${owned ? (eq ? 'KUŞANILDI' : 'SAHİPSİN') : '🪙 ' + K.price}</div><div class="acts"></div>`, eq ? 'eq' : '', K.price);
       if (!owned) btn(d, 'Satın al', () => { if (save.coins < K.price) return; save.coins -= K.price; save.knives.push(id); save.lo.k = id; persist(); sfx('buy', 1); renderShop(); }, save.coins < K.price, 'buy');
       else btn(d, eq ? 'Kuşanıldı' : 'Kuşan', () => { save.lo.k = id; persist(); renderShop(); }, eq);
     }
@@ -1103,7 +1129,7 @@ function renderShop() {
     BEAMS.forEach((s, i) => {
       const owned = save.owned.includes(i), eq = save.beam === i;
       const hex = '#' + s.color.toString(16).padStart(6, '0');
-      const d = card(`<div class="beam" style="--c:${hex}"></div><b>${s.name}</b><div class="price">${owned ? (eq ? 'KUŞANILDI' : 'SAHİPSİN') : '🪙 ' + s.price}</div><div class="acts"></div>`, eq ? 'eq' : '');
+      const d = card(`<div class="beam fx${s.fx || 0}" style="--c:${hex}"></div><b>${s.name}</b><div class="price">${owned ? (eq ? 'KUŞANILDI' : 'SAHİPSİN') : '🪙 ' + s.price}</div><div class="acts"></div>`, eq ? 'eq' : '', s.price);
       btn(d, eq ? 'Kuşanıldı' : owned ? 'Kuşan' : 'Satın al', () => {
         if (!owned) { if (save.coins < s.price) return; save.coins -= s.price; save.owned.push(i); sfx('buy', 1); }
         save.beam = i; persist(); applyBeam(); renderShop();
@@ -1113,7 +1139,7 @@ function renderShop() {
 }
 function applyBeam() {
   const c = beamColor();
-  if (P.rope) P.rope.setColor(c);
+  if (P.rope) P.rope.setColor(c, beamFx());
   if (vm.launcher) {
     vm.launcher.userData.core.emissive.set(c); vm.launcher.userData.tipGlow.material.color.set(c);
     vm.launcher.userData.hook.userData.glow.emissive.set(c);
@@ -1391,6 +1417,12 @@ function updateViewmodel(dt, t) {
       if (rt > 0.58 && !vm.magSfx2) { vm.magSfx2 = true; sfx('magin', 0.9); }
     } else { parts.mag.position.copy(parts.magHome); parts.mag.visible = true; vm.magSfx1 = vm.magSfx2 = false; }
     for (const sp of parts.spin) if (sp.s) sp.o.rotation[sp.ax] += sp.s * dt;
+    // living skins: the glowing parts breathe, and flare up right after a shot
+    const acc = parts.mats && parts.mats.accent;
+    if (acc && acc.emissiveIntensity != null) {
+      acc.userData.base ??= acc.emissiveIntensity;
+      acc.emissiveIntensity = acc.userData.base * (0.8 + 0.3 * Math.sin(t * 3.2) + Math.max(0, vm.recoil) * 3);
+    }
   }
 
   // --- right arm: grip, reach to the bolt knob, or hold the knife
@@ -1553,7 +1585,7 @@ async function boot() {
   try {
     await loadCharacter('models/character.glb');
   } catch (e) { console.error(e); $('loading').textContent = 'Karakter yüklenemedi: ' + e.message; return; }
-  P.rope = new Rope(beamColor(), 4);
+  P.rope = new Rope(beamColor(), 4, beamFx());
   setupViewmodel(); applyBeam();
   ICONS.ready = true;
   $('loading').textContent = ''; $('btn-online').disabled = false; $('btn-bots').disabled = false;
